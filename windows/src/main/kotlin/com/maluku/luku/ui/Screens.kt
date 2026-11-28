@@ -415,7 +415,7 @@ fun SettingsScreen(nav: Nav) {
         }
         item {
             SectionTitle("Over")
-            val ver = remember { runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrDefault("") }
+            val ver = remember { System.getProperty("jpackage.app-version") ?: "" }
             Text("Teyfey Luku $ver · gemaakt voor MALUKU", color = Z.dim, fontSize = 13.sp)
         }
     }

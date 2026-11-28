@@ -197,6 +197,7 @@ fun ToastHost(modifier: Modifier = Modifier) {
 
 // ---------------------------------------------------------------- schermbreedte (vervangt LocalConfiguration)
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun screenWidthDp(): Int {
     val info = androidx.compose.ui.platform.LocalWindowInfo.current
