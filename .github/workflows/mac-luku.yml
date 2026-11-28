@@ -1,0 +1,84 @@
+name: Teyfey Luku Mac
+
+on:
+  push:
+    branches: [development, main]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/mac-luku.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-luku
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14        # Apple-chip (M1/M2/M3/M4)
+            arch: arm64
+            vlc: arm64
+          - runner: macos-15-intel  # oudere Macs met Intel-chip
+            arch: x64
+            vlc: intel64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: VLC meeleveren (de Mac hoeft zelf geen VLC te hebben)
+        run: |
+          set -e
+          v=3.0.21
+          curl -L -o vlc.dmg "https://download.videolan.org/pub/videolan/vlc/$v/macosx/vlc-$v-${{ matrix.vlc }}.dmg"
+          hdiutil attach vlc.dmg -nobrowse -mountpoint /tmp/vlcmnt
+          dst="appresources/macos-${{ matrix.arch }}/vlc"
+          mkdir -p "$dst"
+          cp -R /tmp/vlcmnt/VLC.app/Contents/MacOS/lib "$dst/lib"
+          cp -R /tmp/vlcmnt/VLC.app/Contents/MacOS/plugins "$dst/plugins"
+          hdiutil detach /tmp/vlcmnt
+          ls "$dst/lib"
+      - name: App bouwen
+        run: ./gradlew createDistributable --no-daemon --stacktrace 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Bouwlog bewaren bij een fout
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.arch }}
+          path: windows/build.log
+      - name: Controle torrent-motor
+        run: |
+          for j in build/compose/binaries/main/app/*.app/Contents/app/libtorrent4j-macos*.jar; do unzip -l "$j"; done
+      - name: Ondertekenen (ad-hoc) en DMG maken
+        run: |
+          set -e
+          app=$(ls -d build/compose/binaries/main/app/*.app | head -1)
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep "$app" && echo "handtekening ok"
+          mkdir -p dmgroot
+          cp -R "$app" dmgroot/
+          ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "Teyfey Luku" -srcfolder dmgroot -ov -format UDZO "../TeyfeyLuku-Mac-${{ matrix.arch }}.dmg"
+      - name: Publiceren
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mac
+          name: Teyfey Luku voor Mac
+          body: |
+            Nieuwste Mac-versie (build ${{ github.run_number }}).
+            Apple-chip (M1/M2/M3/M4): TeyfeyLuku-Mac-arm64.dmg
+            Intel-Mac: TeyfeyLuku-Mac-x64.dmg
+          files: TeyfeyLuku-Mac-${{ matrix.arch }}.dmg
+          make_latest: false

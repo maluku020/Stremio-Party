@@ -23,7 +23,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
     // Torrent-motor (zelfde als op Android) + de Windows-dll
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
-    implementation("org.libtorrent4j:libtorrent4j-windows:2.1.0-39")
+    // De juiste dll/dylib voor het systeem waarop gebouwd wordt (Windows of Mac)
+    val os = System.getProperty("os.name").lowercase()
+    implementation(if (os.contains("mac")) "org.libtorrent4j:libtorrent4j-macos:2.1.0-39" else "org.libtorrent4j:libtorrent4j-windows:2.1.0-39")
 }
 
 kotlin {
@@ -35,10 +37,17 @@ compose.desktop {
         mainClass = "com.maluku.luku.MainKt"
         jvmArgs += listOf("-Xmx2g", "-Dfile.encoding=UTF-8")
         nativeDistributions {
-            targetFormats(TargetFormat.Msi)
+            targetFormats(TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "Teyfey Luku"
             // Elke build een hoger nummer, anders installeert de MSI niet over de oude heen
             packageVersion = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+            macOS {
+                bundleID = "com.maluku.teyfeyluku"
+                iconFile.set(project.file("icon.icns"))
+                // Mac-versienummers moeten met 1 of hoger beginnen; zelfde schema als Windows
+                packageVersion = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+                dmgPackageVersion = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+            }
             vendor = "MALUKU"
             description = "Teyfey Luku: films en series kijken, ook samen"
             includeAllModules = true

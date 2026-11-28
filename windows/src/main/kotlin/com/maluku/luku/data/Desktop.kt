@@ -3,18 +3,29 @@ package com.maluku.luku.data
 import java.io.File
 import java.util.Properties
 
-/** Waar Teyfey Luku zijn bestanden bewaart op Windows. */
+/** Waar Teyfey Luku zijn bestanden bewaart (Windows en Mac). */
 object AppDirs {
-    /** Instellingen: %APPDATA%\TeyfeyLuku */
+    val isMac: Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+    private val home = System.getProperty("user.home")
+
+    /** Instellingen: %APPDATA%\TeyfeyLuku of ~/Library/Application Support/TeyfeyLuku */
     val data: File by lazy {
         val base = System.getenv("APPDATA")
-        (if (!base.isNullOrBlank()) File(base, "TeyfeyLuku") else File(System.getProperty("user.home"), ".teyfeyluku")).apply { mkdirs() }
+        when {
+            isMac -> File(home, "Library/Application Support/TeyfeyLuku")
+            !base.isNullOrBlank() -> File(base, "TeyfeyLuku")
+            else -> File(home, ".teyfeyluku")
+        }.apply { mkdirs() }
     }
 
-    /** Tijdelijke bestanden (films die binnenkomen): %LOCALAPPDATA%\TeyfeyLuku\cache */
+    /** Tijdelijke bestanden (films die binnenkomen): %LOCALAPPDATA%\TeyfeyLuku\cache of ~/Library/Caches/TeyfeyLuku */
     val cache: File by lazy {
         val base = System.getenv("LOCALAPPDATA")
-        (if (!base.isNullOrBlank()) File(base, "TeyfeyLuku\\cache") else File(data, "cache")).apply { mkdirs() }
+        when {
+            isMac -> File(home, "Library/Caches/TeyfeyLuku")
+            !base.isNullOrBlank() -> File(base, "TeyfeyLuku\\cache")
+            else -> File(data, "cache")
+        }.apply { mkdirs() }
     }
 }
 
