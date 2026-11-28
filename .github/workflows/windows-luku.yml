@@ -1,0 +1,66 @@
+name: Teyfey Luku Windows
+
+on:
+  push:
+    branches: [development, main]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-luku.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-luku
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: VLC 64-bit meeleveren (de pc hoeft zelf geen VLC te hebben)
+        shell: pwsh
+        run: |
+          $v = "3.0.21"
+          Invoke-WebRequest "https://download.videolan.org/pub/videolan/vlc/$v/win64/vlc-$v-win64.zip" -OutFile vlc.zip
+          Expand-Archive vlc.zip -DestinationPath vlctmp
+          $dst = "appresources/windows-x64/vlc"
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item "vlctmp/vlc-$v/libvlc.dll", "vlctmp/vlc-$v/libvlccore.dll" $dst
+          Copy-Item -Recurse "vlctmp/vlc-$v/plugins" "$dst/plugins"
+      - name: Installer + losse versie bouwen
+        shell: bash
+        run: ./gradlew packageMsi createDistributable --no-daemon --stacktrace 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Bouwlog bewaren bij een fout
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: windows/build.log
+      - name: Bestanden verzamelen
+        shell: pwsh
+        run: |
+          Copy-Item (Get-ChildItem build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName ../TeyfeyLuku-Windows.msi
+          Compress-Archive -Path "build/compose/binaries/main/app/Teyfey Luku" -DestinationPath ../TeyfeyLuku-Windows-portable.zip
+      # Vaste release "windows" (niet "latest", zodat de Android-link blijft werken).
+      # Link: https://github.com/maluku020/Stremio-Party/releases/download/windows/TeyfeyLuku-Windows.msi
+      - name: Publiceren
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows
+          name: Teyfey Luku voor Windows
+          body: "Nieuwste Windows-versie (build ${{ github.run_number }}): ${{ github.event.head_commit.message }}"
+          files: |
+            TeyfeyLuku-Windows.msi
+            TeyfeyLuku-Windows-portable.zip
+          make_latest: false
