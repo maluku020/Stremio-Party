@@ -24,9 +24,7 @@ jobs:
           - runner: macos-15        # Apple-chip (M1/M2/M3/M4)
             arch: arm64
             vlc: arm64
-          - runner: macos-15-intel  # oudere Macs met Intel-chip
-            arch: x64
-            vlc: intel64
+          # Intel-Macs: libtorrent4j 2.1.0-39 heeft geen Intel-dylib voor de Mac, dus (nog) geen Intel-versie
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -78,7 +76,6 @@ jobs:
           name: Teyfey Luku voor Mac
           body: |
             Nieuwste Mac-versie (build ${{ github.run_number }}).
-            Apple-chip (M1/M2/M3/M4): TeyfeyLuku-Mac-arm64.dmg
-            Intel-Mac: TeyfeyLuku-Mac-x64.dmg
+            Voor Macs met een Apple-chip (M1/M2/M3/M4): TeyfeyLuku-Mac-arm64.dmg
           files: TeyfeyLuku-Mac-${{ matrix.arch }}.dmg
           make_latest: false
