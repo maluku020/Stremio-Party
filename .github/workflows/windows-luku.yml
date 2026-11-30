@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: VLC 64-bit meeleveren (de pc hoeft zelf geen VLC te hebben)
         shell: pwsh

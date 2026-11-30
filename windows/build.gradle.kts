@@ -18,6 +18,9 @@ dependencies {
     implementation("org.json:json:20240303")
     // Video: VLC (zit in de installatie)
     implementation("uk.co.caprica:vlcj:4.8.2")
+    // Nieuwere JNA: oudere versies crashen op Macs met Apple-chip bij terugroepen vanuit VLC
+    implementation("net.java.dev.jna:jna:5.17.0")
+    implementation("net.java.dev.jna:jna-platform:5.17.0")
     // Plaatjes
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
@@ -29,7 +32,7 @@ dependencies {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
 compose.desktop {
