@@ -47,7 +47,8 @@ import com.maluku.luku.ui.WindowCtl
 import com.maluku.luku.ui.Z
 import java.awt.Cursor
 
-fun main() {
+fun main(args: Array<String>) {
+    relaunchWithSignalChainingOnMac(args)
     NativeLib.prepare()
     val app = App.instance
     app.torrents.warmUp()
@@ -154,4 +155,27 @@ private fun ResizeGrip(modifier: Modifier) {
             },
         contentAlignment = Alignment.Center,
     ) { Text("◢", color = Z.dim, fontSize = 11.sp) }
+}
+
+
+/**
+ * Mac: een van de ingebouwde bibliotheken (VLC of de torrent-motor) zet zijn eigen "crash-opvanger" neer
+ * en verdringt daarmee die van Java. Java gebruikt die opvanger zelf voor gewone dingen, dus de app viel om.
+ * Oplossing: Java's libjsig vooraf laden; die zorgt dat beide opvangers blijven werken.
+ * Dat moet vóór de start, dus de app start zichzelf één keer opnieuw met die instelling.
+ */
+private fun relaunchWithSignalChainingOnMac(args: Array<String>) {
+    if (!System.getProperty("os.name").orEmpty().lowercase().contains("mac")) return
+    if (System.getenv("LUKU_JSIG") != null) return
+    val jsig = java.io.File(System.getProperty("java.home"), "lib/libjsig.dylib")
+    val cmd = ProcessHandle.current().info().command().orElse(null) ?: return
+    if (!jsig.exists()) return
+    runCatching {
+        val pb = ProcessBuilder(listOf(cmd) + args)
+        pb.environment()["DYLD_INSERT_LIBRARIES"] = jsig.absolutePath
+        pb.environment()["LUKU_JSIG"] = "1"
+        pb.inheritIO()
+        pb.start()
+        kotlin.system.exitProcess(0)
+    }
 }

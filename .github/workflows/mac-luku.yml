@@ -59,6 +59,8 @@ jobs:
       - name: Controle torrent-motor
         run: |
           for j in build/compose/binaries/main/app/*.app/Contents/app/libtorrent4j-macos*.jar; do unzip -l "$j"; done
+      - name: Controle libjsig
+        run: ls build/compose/binaries/main/app/*.app/Contents/runtime/Contents/Home/lib/ | grep -i jsig || echo "GEEN libjsig"
       - name: Ondertekenen (ad-hoc) en DMG maken
         run: |
           set -e
