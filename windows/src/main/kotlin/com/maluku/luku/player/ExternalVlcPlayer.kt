@@ -50,6 +50,7 @@ class ExternalVlcPlayer : MediaEngine {
     override fun play(url: String, startMs: Long, subtitles: List<File>, title: String) {
         stop()
         val bin = vlcBin ?: run { error = "VLC zit niet in de app."; return }
+        if (!bin.canExecute()) runCatching { bin.setExecutable(true, false) }
         port = ServerSocket(0).use { it.localPort }
         started = false
         stopping = false

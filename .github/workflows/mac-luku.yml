@@ -65,6 +65,9 @@ jobs:
         run: |
           set -e
           app=$(ls -d build/compose/binaries/main/app/*.app | head -1)
+          # Bij het inpakken raakt het "mag starten"-vinkje van VLC kwijt: terugzetten
+          chmod +x "$app/Contents/app/resources/VLC.app/Contents/MacOS/"* || true
+          ls -l "$app/Contents/app/resources/VLC.app/Contents/MacOS/"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep "$app" && echo "handtekening ok"
           mkdir -p dmgroot
