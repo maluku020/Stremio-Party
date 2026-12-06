@@ -29,21 +29,23 @@ data class Track(val id: Int, val name: String)
  * Eén VLC-speler voor de hele app (VLC zit in de installatie).
  * Beeldjes gaan naar een Compose-plaatje ([frame]), zodat de knoppen er gewoon overheen kunnen.
  */
-class VlcPlayer {
-    val available: Boolean = runCatching { NativeDiscovery().discover() }.getOrDefault(false)
+class VlcPlayer : MediaEngine {
+    override val available: Boolean = runCatching { NativeDiscovery().discover() }.getOrDefault(false)
 
     private val factory: MediaPlayerFactory? =
         if (available) runCatching { MediaPlayerFactory("--no-video-title-show", "--quiet", "--network-caching=3000", "--file-caching=3000") }.getOrNull() else null
     private val mp: EmbeddedMediaPlayer? = factory?.mediaPlayers()?.newEmbeddedMediaPlayer()
 
-    var frame by mutableStateOf<ImageBitmap?>(null); private set
-    var playing by mutableStateOf(false); private set
-    var buffering by mutableStateOf(true); private set
+    override var frame by mutableStateOf<ImageBitmap?>(null); private set
+    override var playing by mutableStateOf(false); private set
+    override var buffering by mutableStateOf(true); private set
     /** Telt op elke keer dat een video helemaal af is. */
-    var ended by mutableStateOf(0); private set
-    var error by mutableStateOf<String?>(null)
+    override var ended by mutableStateOf(0); private set
+    override var error by mutableStateOf<String?>(null)
     /** Wordt aangeroepen als de speler voor het eerst echt speelt. */
-    var onFirstPlay: (() -> Unit)? = null
+    override var onFirstPlay: (() -> Unit)? = null
+    override val external = false
+    override val closedByUser = 0
     private var startedOnce = false
 
     private var info: ImageInfo? = null
@@ -112,7 +114,7 @@ class VlcPlayer {
     }
 
     /** Video starten. [subtitles] = lokale .srt/.vtt-bestanden. */
-    fun play(url: String, startMs: Long, subtitles: List<File>) {
+    override fun play(url: String, startMs: Long, subtitles: List<File>, title: String) {
         val p = mp ?: run { error = VlcLocations.diagnosis(); return }
         frame = null
         buffering = true
@@ -130,31 +132,31 @@ class VlcPlayer {
         }
     }
 
-    fun isPaused(): Boolean = mp?.status()?.isPlaying != true
-    fun setPaused(paused: Boolean) { mp?.controls()?.setPause(paused) }
+    override fun isPaused(): Boolean = mp?.status()?.isPlaying != true
+    override fun setPaused(paused: Boolean) { mp?.controls()?.setPause(paused) }
     fun togglePause() { mp?.controls()?.pause() }
-    fun position(): Long = mp?.status()?.time() ?: 0L
-    fun duration(): Long = mp?.status()?.length() ?: 0L
-    fun seekTo(ms: Long) { mp?.controls()?.setTime(ms.coerceAtLeast(0)) }
+    override fun position(): Long = mp?.status()?.time() ?: 0L
+    override fun duration(): Long = mp?.status()?.length() ?: 0L
+    override fun seekTo(ms: Long) { mp?.controls()?.setTime(ms.coerceAtLeast(0)) }
     fun skip(delta: Long) = seekTo(position() + delta)
 
-    fun audioTracks(): List<Track> = mp?.audio()?.trackDescriptions()?.filter { it.id() >= 0 }?.map { Track(it.id(), it.description()) }.orEmpty()
-    fun audioTrack(): Int = mp?.audio()?.track() ?: -1
-    fun setAudioTrack(id: Int) { mp?.audio()?.setTrack(id) }
-    fun subtitleTracks(): List<Track> = mp?.subpictures()?.trackDescriptions()?.map { Track(it.id(), if (it.id() < 0) "Uit" else it.description()) }.orEmpty()
-    fun subtitleTrack(): Int = mp?.subpictures()?.track() ?: -1
-    fun setSubtitleTrack(id: Int) { mp?.subpictures()?.setTrack(id) }
-    fun volume(): Int = mp?.audio()?.volume() ?: 100
-    fun setVolume(v: Int) { mp?.audio()?.setVolume(v.coerceIn(0, 150)) }
-    fun setMuted(m: Boolean) { mp?.audio()?.isMute = m }
+    override fun audioTracks(): List<Track> = mp?.audio()?.trackDescriptions()?.filter { it.id() >= 0 }?.map { Track(it.id(), it.description()) }.orEmpty()
+    override fun audioTrack(): Int = mp?.audio()?.track() ?: -1
+    override fun setAudioTrack(id: Int) { mp?.audio()?.setTrack(id) }
+    override fun subtitleTracks(): List<Track> = mp?.subpictures()?.trackDescriptions()?.map { Track(it.id(), if (it.id() < 0) "Uit" else it.description()) }.orEmpty()
+    override fun subtitleTrack(): Int = mp?.subpictures()?.track() ?: -1
+    override fun setSubtitleTrack(id: Int) { mp?.subpictures()?.setTrack(id) }
+    override fun volume(): Int = mp?.audio()?.volume() ?: 100
+    override fun setVolume(v: Int) { mp?.audio()?.setVolume(v.coerceIn(0, 150)) }
+    override fun setMuted(m: Boolean) { mp?.audio()?.isMute = m }
 
-    fun stop() {
+    override fun stop() {
         runCatching { mp?.controls()?.stop() }
         playing = false
         frame = null
     }
 
-    fun release() {
+    override fun release() {
         runCatching { mp?.controls()?.stop() }
         runCatching { mp?.release() }
         runCatching { factory?.release() }

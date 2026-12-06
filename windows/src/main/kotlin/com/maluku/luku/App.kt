@@ -12,7 +12,10 @@ class App {
     val torrents = TorrentEngine()
     val library = Library(stremio)
     val party = com.maluku.luku.party.Party()
-    val vlc by lazy { VlcPlayer() }
+    /** Windows: VLC ingebouwd in het venster. Mac: VLC in een eigen venster (ingebouwd crashte op de Mac). */
+    val vlc: com.maluku.luku.player.MediaEngine by lazy {
+        if (com.maluku.luku.data.AppDirs.isMac) com.maluku.luku.player.ExternalVlcPlayer() else VlcPlayer()
+    }
 
     init {
         com.maluku.luku.ui.I18n.lang = prefs.lang

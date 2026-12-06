@@ -121,6 +121,11 @@ private val PATTERNS = listOf(
 
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
     // Windows-speler
+    "De film speelt in het VLC-venster" to ("The movie is playing in the VLC window" to "La película se reproduce en la ventana de VLC"),
+    "Bedien hem daar (spatie = pauze, ←/→ = spoelen, ondertitels via het menu). Sluit het VLC-venster of druk hier op Terug om te stoppen." to
+        ("Control it there (space = pause, ←/→ = skip, subtitles via the menu). Close the VLC window or press Back here to stop." to
+            "Contrólala allí (espacio = pausa, ←/→ = avanzar, subtítulos en el menú). Cierra la ventana de VLC o pulsa Atrás aquí para parar."),
+    "VLC is gestopt voordat de film begon." to ("VLC stopped before the movie started." to "VLC se detuvo antes de que empezara la película."),
     "Geluid uit" to ("Sound off" to "Sonido desactivado"),
     "Geluid aan" to ("Sound on" to "Sonido activado"),
     "Uit" to ("Off" to "Desactivado"),

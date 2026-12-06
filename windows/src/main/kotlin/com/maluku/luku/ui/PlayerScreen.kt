@@ -203,7 +203,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
         party.onPlayback = { p, t, a, by -> applyGroup(p, t, a, by) }
         val wasFull = WindowCtl.isFullscreen
-        WindowCtl.setFullscreen(true)
+        if (!vlc.external) WindowCtl.setFullscreen(true)
         onDispose {
             party.onPlayback = null
             vlc.onFirstPlay = null
@@ -241,7 +241,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             val subs = withTimeoutOrNull(1_500) { subsJob.await() } ?: emptyList()
             if (!subsJob.isCompleted) subsJob.cancel()
             if (url == null) { error = "Deze bron heeft geen link."; return@LaunchedEffect }
-            vlc.play(url, resume, subs.map { it.second })
+            vlc.play(url, resume, subs.map { it.second }, info.label)
             if (resume > 0) notice = "Verder vanaf " + formatTime(resume)
             val langs = listOf("nl" to "NL", "en" to "EN", "es" to "ES").filter { (c, _) -> subs.any { it.first.lang == c } }.joinToString(", ") { it.second }
             notice = (notice?.let { "$it · " } ?: "") + if (langs.isEmpty()) "Geen losse ondertitels gevonden" else "Ondertitels gevonden: $langs"
@@ -287,6 +287,9 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
     }
     LaunchedEffect(vlc.error) { vlc.error?.let { if (started || torrent == null) error = it } }
+    // Mac: VLC-venster zelf gesloten → terug naar de app
+    val startClosed = remember { vlc.closedByUser }
+    LaunchedEffect(vlc.closedByUser) { if (vlc.closedByUser > startClosed) nav.back() }
 
     val loading = !started || (vlc.buffering && !vlc.playing)
     LaunchedEffect(notice, loading) {
@@ -328,6 +331,15 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         vlc.frame?.let {
             Image(it, null, contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium, modifier = Modifier.fillMaxSize())
         }
+        if (vlc.external && started && error == null) {
+            Column(Modifier.align(Alignment.Center).padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("De film speelt in het VLC-venster", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Bedien hem daar (spatie = pauze, ←/→ = spoelen, ondertitels via het menu). Sluit het VLC-venster of druk hier op Terug om te stoppen.",
+                    color = Z.dim, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
 
         if (loading && error == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -362,7 +374,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
 
         // ---------- onder: bediening
-        if (controls && started) {
+        if ((controls || vlc.external) && started) {
             Column(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))

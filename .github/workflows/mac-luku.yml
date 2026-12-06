@@ -42,12 +42,12 @@ jobs:
           v=3.0.21
           curl -L -o vlc.dmg "https://download.videolan.org/pub/videolan/vlc/$v/macosx/vlc-$v-${{ matrix.vlc }}.dmg"
           hdiutil attach vlc.dmg -nobrowse -mountpoint /tmp/vlcmnt
-          dst="appresources/macos-${{ matrix.arch }}/vlc"
+          # Mac: de hele VLC-app gaat mee; de film speelt in een eigen VLC-venster
+          dst="appresources/macos-${{ matrix.arch }}"
           mkdir -p "$dst"
-          cp -R /tmp/vlcmnt/VLC.app/Contents/MacOS/lib "$dst/lib"
-          cp -R /tmp/vlcmnt/VLC.app/Contents/MacOS/plugins "$dst/plugins"
+          cp -R /tmp/vlcmnt/VLC.app "$dst/VLC.app"
           hdiutil detach /tmp/vlcmnt
-          ls "$dst/lib"
+          ls "$dst/VLC.app/Contents/MacOS"
       - name: App bouwen
         run: ./gradlew createDistributable --no-daemon --stacktrace 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Bouwlog bewaren bij een fout
