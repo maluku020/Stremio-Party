@@ -20,7 +20,10 @@ object VlcLocations {
     fun candidates(): List<String> = buildList {
         if (mac) {
             // Mac: vlc/lib/libvlc.dylib met de plugins in vlc/plugins (zoals in VLC.app)
-            System.getProperty("compose.application.resources.dir")?.let { add(File(it, "vlc/lib").absolutePath) }
+            System.getProperty("compose.application.resources.dir")?.let {
+                add(File(it, "VLC.app/Contents/MacOS/lib").absolutePath)
+                add(File(it, "vlc/lib").absolutePath)
+            }
             add("/Applications/VLC.app/Contents/MacOS/lib")
             return@buildList
         }

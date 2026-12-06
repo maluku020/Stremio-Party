@@ -18,6 +18,11 @@ object AppDirs {
         }.apply { mkdirs() }
     }
 
+    /** Logboeken: ~/Library/Logs/TeyfeyLuku (Mac) of %LOCALAPPDATA%\\TeyfeyLuku\\logs */
+    val logs: File by lazy {
+        (if (isMac) File(home, "Library/Logs/TeyfeyLuku") else File(cache.parentFile, "logs")).apply { mkdirs() }
+    }
+
     /** Tijdelijke bestanden (films die binnenkomen): %LOCALAPPDATA%\TeyfeyLuku\cache of ~/Library/Caches/TeyfeyLuku */
     val cache: File by lazy {
         val base = System.getenv("LOCALAPPDATA")

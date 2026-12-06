@@ -14,7 +14,10 @@ class App {
     val party = com.maluku.luku.party.Party()
     /** Windows: VLC ingebouwd in het venster. Mac: VLC in een eigen venster (ingebouwd crashte op de Mac). */
     val vlc: com.maluku.luku.player.MediaEngine by lazy {
-        if (com.maluku.luku.data.AppDirs.isMac) com.maluku.luku.player.ExternalVlcPlayer() else VlcPlayer()
+        // Mac: weer in het app-venster. De crashes kwamen door de torrent-motor (zie MacSignals), niet door VLC.
+        // ExternalVlcPlayer blijft bestaan als reserve.
+        val inApp = VlcPlayer()
+        if (inApp.available || !com.maluku.luku.data.AppDirs.isMac) inApp else com.maluku.luku.player.ExternalVlcPlayer()
     }
 
     init {

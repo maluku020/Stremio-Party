@@ -40,6 +40,11 @@ object StreamServer {
         }
     }
 
+    private val logFile by lazy { java.io.File(com.maluku.luku.data.AppDirs.logs, "stream.log").apply { if (length() > 300_000) delete() } }
+    fun log(msg: String) {
+        runCatching { logFile.appendText(java.text.SimpleDateFormat("HH:mm:ss.SSS").format(java.util.Date()) + "  " + msg + "\n") }
+    }
+
     private fun serve(sock: Socket) {
         sock.tcpNoDelay = true
         val input = BufferedInputStream(sock.getInputStream())
@@ -50,6 +55,7 @@ object StreamServer {
             val method = first.substringBefore(' ')
             val range = lines.firstOrNull { it.startsWith("range:", ignoreCase = true) }?.substringAfter(':')?.trim()
             val t = stream
+            log("$first  range=$range  stream=${t?.name}  closed=${t?.closed}")
             if (t == null || t.closed) {
                 out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 out.flush()
@@ -85,8 +91,9 @@ object StreamServer {
             if (partial) head.append("Content-Range: bytes $start-$end/$size\r\n")
             head.append("Connection: keep-alive\r\n\r\n")
             out.write(head.toString().toByteArray())
+            log("  -> ${if (partial) 206 else 200} $start-$end/$size")
             if (method == "HEAD") { out.flush(); continue }
-            send(t, out, start, len)
+            try { send(t, out, start, len) } catch (e: Exception) { log("  !! ${e.message}"); throw e }
             out.flush()
         }
     }

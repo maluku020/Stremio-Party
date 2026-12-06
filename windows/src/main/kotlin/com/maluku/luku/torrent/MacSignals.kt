@@ -17,7 +17,7 @@ import java.util.Date
  */
 object MacSignals {
     private val enabled = AppDirs.isMac
-    private val log = File(AppDirs.data, "signals.log")
+    private val log = File(AppDirs.logs, "signals.log")
     private val signals = mapOf(4 to "SIGILL", 5 to "SIGTRAP", 8 to "SIGFPE", 10 to "SIGBUS", 11 to "SIGSEGV")
     private val saved = HashMap<Int, ByteArray>()
     private var savedPorts: IntArray? = null

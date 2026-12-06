@@ -33,7 +33,10 @@ class VlcPlayer : MediaEngine {
     override val available: Boolean = runCatching { NativeDiscovery().discover() }.getOrDefault(false)
 
     private val factory: MediaPlayerFactory? =
-        if (available) runCatching { MediaPlayerFactory("--no-video-title-show", "--quiet", "--network-caching=3000", "--file-caching=3000") }.getOrNull() else null
+        if (available) runCatching { MediaPlayerFactory(
+            "--no-video-title-show", "--network-caching=3000", "--file-caching=3000",
+            "--file-logging", "--logfile=" + java.io.File(com.maluku.luku.data.AppDirs.logs, "vlc.log").absolutePath, "--log-verbose=1",
+        ) }.getOrNull() else null
     private val mp: EmbeddedMediaPlayer? = factory?.mediaPlayers()?.newEmbeddedMediaPlayer()
 
     override var frame by mutableStateOf<ImageBitmap?>(null); private set
