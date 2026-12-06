@@ -12,7 +12,7 @@ import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.media.MediaSlaveType
 import uk.co.caprica.vlcj.player.base.MediaPlayer
-import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import uk.co.caprica.vlcj.player.base.State
 import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer
 import uk.co.caprica.vlcj.player.embedded.videosurface.CallbackVideoSurface
 import uk.co.caprica.vlcj.player.embedded.videosurface.VideoSurfaceAdapters
@@ -54,6 +54,7 @@ class VlcPlayer {
             CallbackVideoSurface(
                 object : BufferFormatCallback {
                     override fun getBufferFormat(w: Int, h: Int): BufferFormat {
+                        com.sun.jna.Native.detach(false)
                         info = ImageInfo.makeN32(w, h, ColorAlphaType.OPAQUE)
                         return RV32BufferFormat(w, h)
                     }
@@ -64,6 +65,8 @@ class VlcPlayer {
                 },
                 object : RenderCallback {
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat) {
+                        // Deze VLC-thread aan Java gekoppeld laten (niet elk beeldje opnieuw koppelen: dat crashte soms op de Mac)
+                        com.sun.jna.Native.detach(false)
                         val i = info ?: return
                         val buf = nativeBuffers[0]
                         if (bytes.size != buf.limit()) bytes = ByteArray(buf.limit())
@@ -79,18 +82,33 @@ class VlcPlayer {
                 VideoSurfaceAdapters.getVideoSurfaceAdapter(),
             )
         )
-        mp?.events()?.addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            override fun playing(mediaPlayer: MediaPlayer) {
+        // Geen VLC-gebeurtenissen (die komen op VLC's eigen threads binnen en lieten de Mac soms crashen):
+        // we kijken zelf 4x per seconde hoe het ervoor staat.
+        java.util.Timer("vlc-status", true).scheduleAtFixedRate(object : java.util.TimerTask() {
+            override fun run() { runCatching { pollState() } }
+        }, 250, 250)
+    }
+
+    private var lastState: State? = null
+
+    private fun pollState() {
+        val p = mp ?: return
+        val st = p.status().state() ?: return
+        if (st == lastState) return
+        lastState = st
+        when (st) {
+            State.PLAYING -> {
                 playing = true
                 buffering = false
                 error = null
                 if (!startedOnce) { startedOnce = true; onFirstPlay?.invoke() }
             }
-            override fun paused(mediaPlayer: MediaPlayer) { playing = false }
-            override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { buffering = newCache < 100f }
-            override fun finished(mediaPlayer: MediaPlayer) { playing = false; ended++ }
-            override fun error(mediaPlayer: MediaPlayer) { playing = false; error = "Deze video speelt niet af." }
-        })
+            State.PAUSED -> { playing = false; buffering = false }
+            State.OPENING, State.BUFFERING -> buffering = true
+            State.ENDED -> { playing = false; ended++ }
+            State.ERROR -> { playing = false; error = "Deze video speelt niet af." }
+            else -> {}
+        }
     }
 
     /** Video starten. [subtitles] = lokale .srt/.vtt-bestanden. */
@@ -99,6 +117,7 @@ class VlcPlayer {
         frame = null
         buffering = true
         startedOnce = false
+        lastState = null
         error = null
         val opts = ArrayList<String>()
         opts += ":http-user-agent=TeyfeyLuku/0.1"
