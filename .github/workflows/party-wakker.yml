@@ -1,0 +1,15 @@
+name: Party-server wakker houden
+
+# Render (gratis) laat de party-server na 15 minuten zonder gebruik slapen.
+# Elke 10 minuten even aankloppen houdt hem wakker, zodat meedoen met een party meteen gaat.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aankloppen
+        run: curl -s -o /dev/null -w "%{http_code}\n" --max-time 90 https://party-server-cvcz.onrender.com/ || true
