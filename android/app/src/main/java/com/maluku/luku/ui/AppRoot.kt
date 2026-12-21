@@ -126,7 +126,10 @@ fun AppRoot() {
                 is Screen.CatalogAll -> CatalogAllScreen(nav, screen.catalog, screen.filters, screen.title)
                 is Screen.Detail -> DetailScreen(nav, screen.type, screen.id)
                 is Screen.Streams -> StreamsScreen(nav, screen.info)
-                is Screen.Player -> PlayerScreen(nav, screen.stream, screen.info, screen.race)
+                // Andere bron of aflevering = nieuwe speler (anders bleef de oude bron spelen)
+                is Screen.Player -> androidx.compose.runtime.key(screen.stream, screen.info.videoId) {
+                    PlayerScreen(nav, screen.stream, screen.info, screen.race)
+                }
             }
         }
         party.notice?.let { n ->

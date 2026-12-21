@@ -1,42 +1,117 @@
 package com.maluku.luku.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.media.audiofx.LoudnessEnhancer
+import android.view.KeyEvent
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import com.maluku.luku.App
+import com.maluku.luku.data.Meta
 import com.maluku.luku.data.PlayInfo
 import com.maluku.luku.data.StreamItem
 import com.maluku.luku.data.SubtitleItem
+import com.maluku.luku.data.Video
+import com.maluku.luku.data.stillFor
+import com.maluku.luku.party.PartyPlace
 import com.maluku.luku.player.Players
 import com.maluku.luku.torrent.TorrentStream
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 
 @Composable
 fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<StreamItem> = emptyList()) {
@@ -44,11 +119,13 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     var stream by remember { mutableStateOf(startStream) }
     val ctx = LocalContext.current
     val app = App.instance
+    val tv = isTv()
     val scope = rememberCoroutineScope()
     val player = remember { Players.create(ctx) }
     var status by remember { mutableStateOf("Starten…") }
     var error by remember { mutableStateOf<String?>(null) }
     var buffering by remember { mutableStateOf(true) }
+    var ready by remember { mutableStateOf(false) }
     var torrent by remember { mutableStateOf<TorrentStream?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showNext by remember { mutableStateOf(false) }
@@ -63,6 +140,33 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     val loadedOnce = remember { booleanArrayOf(false) }
     val lastOwnAction = remember { longArrayOf(0L) }
     val lastGroupCommand = remember { longArrayOf(0L) }
+
+    // ---- Bediening (Nuvio-stijl) ----
+    var controls by remember { mutableStateOf(true) }
+    var lastTouch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var panel by remember { mutableStateOf<String?>(null) }
+    var lastPanel by remember { mutableStateOf("subs") }
+    var locked by remember { mutableStateOf(false) }
+    var lockHint by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    var pos by remember { mutableLongStateOf(0L) }
+    var dur by remember { mutableLongStateOf(0L) }
+    var playing by remember { mutableStateOf(false) }
+    var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var boost by remember { mutableIntStateOf(0) }
+    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    val playFocus = remember { FocusRequester() }
+    val enhancer = remember { arrayOfNulls<LoudnessEnhancer>(1) }
+
+    var meta by remember(info.metaId) { mutableStateOf(app.stremio.cachedMeta(info.type, info.metaId)) }
+    LaunchedEffect(info.metaId) { if (meta == null) meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() }
+    val video = meta?.videos?.firstOrNull { it.id == info.videoId }
+
+    fun poke() {
+        lastTouch = System.currentTimeMillis()
+        controls = true
+    }
 
     /** Opdracht van de groep uitvoeren (pauze/play/spoelen). */
     fun applyGroup(paused: Boolean, time: Double, action: String, by: String?) {
@@ -102,33 +206,34 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     // Voortgang bijhouden (voor Verder kijken)
     val lastSave = remember { longArrayOf(0L, System.currentTimeMillis()) } // [laatste push-tijd, laatste meting]
     fun saveProgress(pushNow: Boolean) {
-        val pos = player.currentPosition
-        val dur = player.duration
-        if (dur == C.TIME_UNSET || dur <= 0 || pos <= 0) return
+        val p = player.currentPosition
+        val d = player.duration
+        if (d == C.TIME_UNSET || d <= 0 || p <= 0) return
         val nowT = System.currentTimeMillis()
         val watched = if (player.isPlaying) (nowT - lastSave[1]).coerceIn(0, 60_000) else 0
         lastSave[1] = nowT
-        app.library.updateProgress(info, pos, dur, watched, pushNow)
+        app.library.updateProgress(info, p, d, watched, pushNow)
     }
 
-    // Naar de volgende aflevering: dezelfde add-on en kwaliteit als nu, als die er is
-    fun playNext() {
-        val n = next ?: return
+    /** Een andere aflevering spelen: dezelfde add-on en kwaliteit als nu, als die er is. */
+    fun playEpisode(videoId: String, label: String) {
         if (nextBusy) return
         nextBusy = true
-        notice = "Volgende aflevering zoeken…"
+        notice = "Aflevering zoeken…"
         scope.launch {
-            val list = runCatching { app.stremio.streams(info.type, n.first) }.getOrDefault(emptyList())
+            saveProgress(true)
+            val list = runCatching { app.stremio.streams(info.type, videoId) }.getOrDefault(emptyList())
             val pick = list.firstOrNull { it.addonName == stream.addonName && it.quality == stream.quality }
                 ?: list.firstOrNull { it.quality == stream.quality }
                 ?: list.firstOrNull()
-            val nextInfo = info.copy(videoId = n.first, label = n.second)
-            if (pick != null) {
-                nav.replace(Screen.Player(pick, nextInfo))
-            } else {
-                nav.replace(Screen.Streams(nextInfo))
-            }
+            val nextInfo = info.copy(videoId = videoId, label = label)
+            if (pick != null) nav.replace(Screen.Player(pick, nextInfo)) else nav.replace(Screen.Streams(nextInfo))
         }
+    }
+
+    fun playNext() {
+        val n = next ?: return
+        playEpisode(n.first, n.second)
     }
 
     DisposableEffect(Unit) {
@@ -141,9 +246,14 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && loadedOnce[0]) sendOwn("seek")
             }
 
+            override fun onTracksChanged(t: Tracks) {
+                tracks = t
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY && !loadedOnce[0]) {
                     loadedOnce[0] = true
+                    ready = true
                     // Samen kijken: meteen naar de plek van de groep, of als eerste de plek doorgeven
                     if (party.active) {
                         val g = party.groupTime()
@@ -169,8 +279,28 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             party.onPlayback = null
             saveProgress(true)
             player.removeListener(listener)
+            runCatching { enhancer[0]?.release() }
             player.release()
             app.torrents.stop()
+        }
+    }
+
+    // Telefoon: liggend en schermvullend tijdens het kijken
+    val view = LocalView.current
+    DisposableEffect(tv) {
+        val act = ctx as? Activity
+        val ctl = act?.window?.let { WindowCompat.getInsetsController(it, view) }
+        val oldOrientation = act?.requestedOrientation
+        if (!tv && act != null) {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (!tv && act != null) {
+                act.requestedOrientation = oldOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                ctl?.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 
@@ -219,8 +349,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             stalled = torrent != null && tick >= 20 && torrent!!.downloaded() == 0L && player.currentPosition == 0L
             val st = when (player.playbackState) { Player.STATE_IDLE -> "IDLE"; Player.STATE_BUFFERING -> "BUFFERING"; Player.STATE_READY -> "READY"; else -> "ENDED" }
             debug = "Fase: $stage · speler $st · ${player.currentPosition / 1000}s · info na ${app.torrents.metaSeconds}s\n" + (torrent?.debug() ?: "gewone link")
-            val dur = player.duration
-            showNext = next != null && dur != C.TIME_UNSET && dur > 0 && dur - player.currentPosition < 90_000
+            val d = player.duration
+            showNext = next != null && d != C.TIME_UNSET && d > 0 && d - player.currentPosition < 90_000
             // Host geeft elke 5 s door waar hij is, zodat iedereen gelijk blijft lopen
             if (party.active && party.amHost && tick % 5 == 4 && loadedOnce[0] && player.playbackState == Player.STATE_READY &&
                 System.currentTimeMillis() > suppressUntil[0] && System.currentTimeMillis() - lastGroupCommand[0] > 8000 &&
@@ -237,6 +367,27 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
     }
 
+    // Tijdbalk bijwerken (4× per seconde)
+    LaunchedEffect(Unit) {
+        while (true) {
+            pos = player.currentPosition
+            dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+            playing = player.isPlaying
+            delay(250)
+        }
+    }
+
+    // Bediening na 4 s vanzelf verbergen (niet als er een paneel open is of als hij op pauze staat)
+    LaunchedEffect(controls, lastTouch, panel, playing) {
+        if (controls && panel == null && playing) {
+            delay(4000)
+            if (System.currentTimeMillis() - lastTouch >= 3900) { controls = false; more = false }
+        }
+    }
+    LaunchedEffect(controls, ready) { if (tv && controls && ready && panel == null) { delay(50); runCatching { playFocus.requestFocus() } } }
+    LaunchedEffect(panel) { panel?.let { lastPanel = it } }
+    LaunchedEffect(lockHint) { if (lockHint) { delay(2500); lockHint = false } }
+
     // Melding pas laten verdwijnen 6 s nadat het beeld er is (anders mis je hem tijdens het laden)
     LaunchedEffect(notice, buffering) {
         if (notice != null && !buffering) {
@@ -245,11 +396,72 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
     }
 
-    val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
+    // Party gestart vanuit de speler: deze film meteen aan de anderen doorgeven
+    LaunchedEffect(party.code, party.connected) {
+        if (party.active && party.connected && party.canControl) {
+            party.sendPlace(PartyPlace.Player(stream, info, emptyList()))
+            if (ready) party.sendPlayback(!player.playWhenReady, player.currentPosition / 1000.0, "sync")
+        }
+    }
+
+    LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
+    LaunchedEffect(boost) {
+        runCatching {
+            if (boost > 0 && enhancer[0] == null) enhancer[0] = LoudnessEnhancer(player.audioSessionId)
+            enhancer[0]?.setTargetGain(boost * 100)
+            enhancer[0]?.setEnabled(boost > 0)
+        }
+    }
+
+    // Afstandsbediening
+    val backDown = remember { booleanArrayOf(false) }
     DisposableEffect(Unit) {
-        com.maluku.luku.MainActivity.playerKeys = { e -> handleRemote(e, player, playerViewRef[0]) }
+        com.maluku.luku.MainActivity.playerKeys = { e ->
+            val down = e.action == KeyEvent.ACTION_DOWN
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (down) { player.playWhenReady = !player.playWhenReady; poke() }; true }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) player.playWhenReady = true; true }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) { player.playWhenReady = false; poke() }; true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) { player.seekTo(player.currentPosition + 10_000); poke() }; true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) { player.seekTo(maxOf(0, player.currentPosition - 10_000)); poke() }; true }
+                KeyEvent.KEYCODE_BACK -> {
+                    if (!tv) false
+                    else if (down) {
+                        backDown[0] = when {
+                            panel != null -> { panel = null; true }
+                            locked -> { locked = false; poke(); true }
+                            controls -> { controls = false; more = false; true }
+                            else -> false
+                        }
+                        backDown[0]
+                    } else backDown[0]
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (!controls && panel == null) {
+                        // Bediening verborgen: OK = pauze/play, ◀▶ = 10 s, ▲▼ = bediening tonen
+                        if (down) {
+                            when (e.keyCode) {
+                                KeyEvent.KEYCODE_DPAD_LEFT -> player.seekTo(maxOf(0, player.currentPosition - 10_000))
+                                KeyEvent.KEYCODE_DPAD_RIGHT -> player.seekTo(player.currentPosition + 10_000)
+                                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {}
+                                else -> player.playWhenReady = !player.playWhenReady
+                            }
+                            locked = false
+                            poke()
+                        }
+                        true
+                    } else {
+                        lastTouch = System.currentTimeMillis()
+                        false // de knoppen zelf regelen het (focus)
+                    }
+                }
+                else -> false
+            }
+        }
         onDispose { com.maluku.luku.MainActivity.playerKeys = null }
     }
+    BackHandler(enabled = panel != null) { panel = null }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -257,77 +469,546 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 PlayerView(c).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     this.player = player
-                    useController = true
-                    setShowSubtitleButton(true)
+                    useController = false
                     keepScreenOn = true
-                    isFocusable = true
-                    isFocusableInTouchMode = true
-                    controllerShowTimeoutMs = 4000
-                    playerViewRef[0] = this
-                    post { requestFocus() }
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                 }
             },
+            update = { it.resizeMode = resize },
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (error != null) {
-            Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
-                    Text(error!!, color = Color.White, fontSize = 18.sp)
-                    Text(" ", fontSize = 8.sp)
-                    LukuButton("Andere bron kiezen") { nav.back() }
+        // Tikken: bediening aan/uit. Dubbel tikken links/rechts: 10 s terug/verder.
+        Box(
+            Modifier.fillMaxSize().pointerInput(locked) {
+                detectTapGestures(
+                    onTap = {
+                        if (locked) lockHint = true
+                        else if (controls) { controls = false; more = false } else poke()
+                    },
+                    onDoubleTap = { o ->
+                        if (!locked) {
+                            if (o.x < size.width / 2) player.seekTo(maxOf(0, player.currentPosition - 10_000))
+                            else player.seekTo(player.currentPosition + 10_000)
+                            poke()
+                        }
+                    },
+                )
+            },
+        )
+
+        val loadingScreen = !ready && error == null
+        if (loadingScreen) {
+            LoadingCover(info, video, meta, status, debug)
+        } else if (buffering && error == null) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(54.dp))
+                if (torrent != null) Text(status, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp).background(Color(0x99000000), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp))
+            }
+        }
+
+        // ---------- Bediening ----------
+        if (controls && !locked && !loadingScreen && error == null) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB0000000), 0.25f to Color(0x30000000), 0.6f to Color(0x30000000), 1f to Color(0xD0000000))))
+            // Rechtsboven: bron wisselen, party, vergrendelen, terug
+            Row(Modifier.align(Alignment.TopEnd).padding(if (tv) 28.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PlainIcon(Icons.Filled.SwapHoriz, "Andere bron") { panel = "sources" }
+                PlainIcon(Icons.Filled.Groups, "Samen kijken", tint = if (party.active) Color(0xFF7CFFB2) else Color.White) { panel = "party" }
+                if (!tv) PlainIcon(Icons.Filled.Lock, "Scherm vergrendelen") { locked = true; controls = false; lockHint = true }
+                PlainIcon(Icons.AutoMirrored.Filled.ArrowBack, "Terug") { nav.back() }
+            }
+            // Midden: 10 s terug, play/pauze, 10 s verder
+            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tv) 56.dp else 48.dp)) {
+                PlainIcon(Icons.Filled.Replay10, "10 seconden terug", size = 56.dp) { player.seekTo(maxOf(0, player.currentPosition - 10_000)); poke() }
+                PlainIcon(
+                    if (playing || (player.playWhenReady && buffering)) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    "Pauze",
+                    size = 84.dp,
+                    modifier = Modifier.focusRequester(playFocus),
+                ) { player.playWhenReady = !player.playWhenReady; poke() }
+                PlainIcon(Icons.Filled.Forward10, "10 seconden verder", size = 56.dp) { player.seekTo(player.currentPosition + 10_000); poke() }
+            }
+            // Onder: titel, tijdbalk, knoppen
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (tv) 48.dp else 24.dp, vertical = if (tv) 28.dp else 12.dp)) {
+                Text(info.name, color = Color.White, fontSize = if (tv) 30.sp else 24.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sub = if (video != null) "S${video.season} E${video.episode} • ${video.title}" else info.label.removePrefix(info.name).removePrefix(" · ").ifBlank { null }
+                if (sub != null) Text(sub, color = Color(0xFFCCCCCC), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                SeekBar(pos, dur, onTouch = { lastTouch = System.currentTimeMillis() }) { player.seekTo(it); poke() }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (next != null) item { PlainIcon(Icons.Filled.SkipNext, "Volgende aflevering") { playNext() } }
+                        item { PlainIcon(Icons.Filled.ClosedCaption, "Ondertitels") { panel = "subs" } }
+                        item { PlainIcon(Icons.AutoMirrored.Filled.VolumeUp, "Geluid") { panel = "audio" } }
+                        if (info.type == "series") item { PlainIcon(Icons.Filled.VideoLibrary, "Afleveringen") { panel = "episodes" } }
+                        if (!more) {
+                            item { PlainIcon(Icons.Filled.ChevronRight, "Meer") { more = true; poke() } }
+                        } else {
+                            item { PlainIcon(Icons.Filled.Speed, "Snelheid") { panel = "speed" } }
+                            item {
+                                PlainIcon(Icons.Filled.AspectRatio, "Beeldformaat") {
+                                    resize = when (resize) {
+                                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    }
+                                    notice = when (resize) {
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Beeld: inzoomen"
+                                        AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Beeld: uitrekken"
+                                        else -> "Beeld: passend"
+                                    }
+                                    poke()
+                                }
+                            }
+                            item { PlainIcon(Icons.Filled.ChevronLeft, "Minder") { more = false; poke() } }
+                        }
+                    }
+                    Text("${formatTime(pos)} / ${formatTime(dur)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
-        } else if (buffering) {
-            InfoBox(Modifier.align(Alignment.TopStart), info.label, status + (notice?.let { "\n$it" } ?: ""))
+        }
+
+        // Vergrendeld: alleen een slotje om te ontgrendelen
+        if (locked && lockHint) {
+            Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) {
+                PlainIcon(Icons.Filled.LockOpen, "Ontgrendelen", bg = Color(0x99000000)) { locked = false; lockHint = false; poke() }
+            }
+        }
+
+        // Melding bovenin (Verder vanaf…, Ondertitels gevonden…)
+        notice?.let { n ->
             Text(
-                debug,
-                color = Color(0xFFB0B0B0),
-                fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 140.dp)
-                    .background(Color(0xAA000000), RoundedCornerShape(6.dp)).padding(8.dp),
+                n,
+                color = Color.White,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = if (tv) 28.dp else 18.dp, start = 80.dp, end = 80.dp)
+                    .background(Color(0xE0262626), RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             )
-        } else if (notice != null) {
-            InfoBox(Modifier.align(Alignment.TopStart), info.label, notice!!)
         }
 
-        if (stalled && error == null) {
-            Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
-                    Text("Deze bron komt niet op gang", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Na 20 seconden is er nog niets binnen. Er delen te weinig mensen deze bron. Kies een bron met meer 👤.",
-                        color = Z.dim,
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(vertical = 14.dp),
-                    )
-                    LukuButton("Andere bron kiezen") { nav.back() }
-                }
+        if (showNext && error == null && next != null && !locked) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = if (tv) 48.dp else 24.dp, bottom = if (controls) 150.dp else 40.dp)) {
+                LukuButton(if (nextBusy) "Laden…" else "Volgende aflevering", icon = Icons.Filled.SkipNext) { playNext() }
             }
         }
 
-        if (showNext && error == null && next != null) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 110.dp)) {
-                LukuButton(if (nextBusy) "Laden…" else "Volgende aflevering ▶") { playNext() }
+        if (error != null) {
+            Problem(error!!) { nav.back() }
+        } else if (stalled) {
+            Problem("Deze bron komt niet op gang", "Na 20 seconden is er nog niets binnen. Er delen te weinig mensen deze bron. Kies een bron met meer 👤.") { panel = "sources" }
+        }
+
+        // ---------- Panelen die van rechts inschuiven ----------
+        if (panel != null) {
+            Box(Modifier.fillMaxSize().background(Color(0x88000000)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { panel = null })
+        }
+        AnimatedVisibility(
+            visible = panel != null,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
+            val p = panel ?: lastPanel
+            val wide = p == "subs" || p == "audio"
+            val frac = if (tv) (if (wide) 0.6f else 0.42f) else (if (wide) 0.75f else 0.6f)
+            Column(
+                Modifier.fillMaxHeight().fillMaxWidth(frac)
+                    .background(Color(0xF71C1C1C), RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .padding(start = 22.dp, end = 22.dp, top = 20.dp),
+            ) {
+                val title = when (p) {
+                    "episodes" -> "Afleveringen"; "sources" -> "Bronnen"; "subs" -> "Ondertitels"; "audio" -> "Geluid"
+                    "speed" -> "Snelheid"; else -> "Samen kijken"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
+                    Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                    Chip("Sluiten", false) { panel = null }
+                }
+                when (p) {
+                    "episodes" -> EpisodesPanel(meta, info.videoId) { v -> panel = null; playEpisode(v.id, "${info.name} · ${v.label}") }
+                    "sources" -> SourcesPanel(info, video, stream) { s -> panel = null; if (s !== stream) nav.replace(Screen.Player(s, info)) }
+                    "subs" -> SubsPanel(player, tracks)
+                    "audio" -> AudioPanel(player, tracks, boost) { boost = it }
+                    "speed" -> SpeedPanel(speed) { speed = it }
+                    else -> PartyPanel()
+                }
+            }
+        }
+    }
+}
+
+/** Icoon zonder achtergrond (dun en wit, zoals Nuvio). Met de afstandsbediening krijgt hij een rand. */
+@Composable
+private fun PlainIcon(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 46.dp,
+    tint: Color = Color.White,
+    bg: Color = Color.Transparent,
+    onClick: () -> Unit,
+) {
+    Box(modifier.size(size).tv(CircleShape, onClick).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = tr(label), tint = tint, modifier = Modifier.size(size * 0.62f))
+    }
+}
+
+/** Dunne afgeronde tijdbalk: tikken of slepen om te spoelen. */
+@Composable
+private fun SeekBar(pos: Long, dur: Long, onTouch: () -> Unit, onSeek: (Long) -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(26.dp)
+            .pointerInput(dur) {
+                detectTapGestures { o -> if (dur > 0) onSeek((o.x / size.width * dur).toLong().coerceIn(0, dur)) }
+            }
+            .pointerInput(dur) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f); onTouch() },
+                    onDragEnd = { drag?.let { f -> if (dur > 0) onSeek((f * dur).toLong()) }; drag = null },
+                    onDragCancel = { drag = null },
+                ) { change, amount ->
+                    change.consume()
+                    drag = ((drag ?: 0f) + amount / size.width).coerceIn(0f, 1f)
+                    onTouch()
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val f = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+        val h = if (drag != null) 7.dp else 4.dp
+        Box(Modifier.fillMaxWidth().height(h).background(Color(0x55FFFFFF), RoundedCornerShape(h)))
+        Box(Modifier.fillMaxWidth(f).height(h).background(Color.White, RoundedCornerShape(h)))
+        if (drag != null && dur > 0) {
+            Text(
+                formatTime((f * dur).toLong()),
+                color = Color.Black,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = (maxWidth * f - 24.dp).coerceAtLeast(0.dp)).background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/** Laadscherm: beeld van de aflevering, titel, en hoe snel de bron binnenkomt. */
+@Composable
+private fun LoadingCover(info: PlayInfo, video: Video?, meta: Meta?, status: String, debug: String) {
+    val tv = isTv()
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val img = video?.thumbnail ?: meta?.background ?: stillFor(info.type, info.metaId, info.videoId)
+        AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
+        Column(Modifier.align(Alignment.Center).padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            LogoOrTitle(info.metaId + "p", meta?.logo ?: logoFor(info.metaId), info.name, if (tv) 100.dp else 70.dp, Alignment.Center)
+            if (video != null) Text("S${video.season} E${video.episode} • ${video.title}", color = Color(0xFFDDDDDD), fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(22.dp))
+            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(46.dp))
+            Spacer(Modifier.height(18.dp))
+            Text(
+                status,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.background(Color(0x99262626), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 8.dp),
+            )
+        }
+        // Meetbalk (tijdelijk, om de opstartsnelheid te verbeteren)
+        Text(
+            debug,
+            color = Color(0xFF8A8A8A),
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun Problem(title: String, text: String? = null, onPick: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
+            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (text != null) Text(text, color = Z.dim, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 14.dp))
+            Spacer(Modifier.height(12.dp))
+            LukuButton("Andere bron kiezen", onClick = onPick)
+        }
+    }
+}
+
+// ---------- Panelen ----------
+
+@Composable
+private fun EpisodesPanel(meta: Meta?, currentId: String, onPick: (Video) -> Unit) {
+    if (meta == null) { Loading(); return }
+    val cur = meta.videos.firstOrNull { it.id == currentId }
+    var season by remember { mutableIntStateOf(cur?.season ?: meta.seasons.firstOrNull { it > 0 } ?: 1) }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        items(meta.seasons.size) { i ->
+            val s = meta.seasons[i]
+            Chip(if (s == 0) "Extra's" else "Seizoen $s", s == season) { season = s }
+        }
+    }
+    val eps = meta.videos.filter { it.season == season }
+    val start = eps.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+    LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(start),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        items(eps.size) { i ->
+            val v = eps[i]
+            val on = v.id == currentId
+            Row(
+                Modifier.fillMaxWidth()
+                    .tv(RoundedCornerShape(16.dp)) { onPick(v) }
+                    .border(if (on) 2.dp else 0.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape(16.dp))
+                    .background(Color(0xFF262626), RoundedCornerShape(16.dp))
+                    .padding(8.dp),
+            ) {
+                Box(Modifier.width(140.dp).height(79.dp).clip(RoundedCornerShape(10.dp)).background(Z.panel)) {
+                    if (v.thumbnail != null) AsyncImage(model = v.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    EpBadge("S${v.season} E${v.episode}", Modifier.padding(5.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(v.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    niceDate(v.released)?.let { Text(it, color = Z.dim, fontSize = 12.sp) }
+                    if (v.description != null) Text(v.description, color = Z.dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun InfoBox(modifier: Modifier, title: String, line: String) {
-    Box(
-        modifier.padding(28.dp)
-            .background(Color(0xAA000000), RoundedCornerShape(10.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Column {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(line, color = Z.dim, fontSize = 13.sp)
+private fun SourcesPanel(info: PlayInfo, video: Video?, playing: StreamItem, onPick: (StreamItem) -> Unit) {
+    val app = App.instance
+    var retry by remember { mutableIntStateOf(0) }
+    val (found, done) = rememberStreams(info.type, info.videoId, retry)
+    var addon by remember { mutableStateOf<String?>(null) }
+    val free = remember { app.torrents.freeBytes() }
+    val addons = remember(found.size) { found.map { it.addonName }.distinct() }
+    val shown = if (addon == null) found else found.filter { it.addonName == addon }
+    val groups = remember(shown.size, addon) { qualityGroups(shown) }
+    if (video != null) Text("S${video.season} E${video.episode} • ${video.title}", color = Z.dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        item { RoundIcon(Icons.Filled.Refresh, "Opnieuw zoeken", size = 38.dp) { addon = null; retry++ } }
+        item { Chip("Alle", addon == null) { addon = null } }
+        items(addons.size) { i -> Chip(addons[i], addon == addons[i]) { addon = addons[i] } }
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        streamGroups(groups, 0.dp, free, playing, onPick)
+        if (!done) item { Text(if (found.isEmpty()) "Bronnen zoeken bij je add-ons…" else "Meer bronnen laden…", color = Z.dim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp)) }
+        else if (found.isEmpty()) item { Text("Geen bronnen gevonden.", color = Z.dim, modifier = Modifier.padding(vertical = 14.dp)) }
+    }
+}
+
+private fun langName(code: String?): String {
+    if (code.isNullOrBlank() || code == "und") return "Onbekend"
+    val n = Locale(code).getDisplayLanguage(I18n.locale)
+    return if (n.isBlank() || n == code) code.uppercase() else n.replaceFirstChar { it.uppercase() }
+}
+
+private data class TrackRef(val group: Tracks.Group, val index: Int) {
+    val format get() = group.getTrackFormat(index)
+    val selected get() = group.isTrackSelected(index)
+}
+
+private fun tracksOf(t: Tracks, type: Int): List<TrackRef> =
+    t.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { TrackRef(g, it) } }
+
+/** Ondertitels: links de talen (met aantal), rechts de keuzes binnen die taal. */
+@Composable
+private fun SubsPanel(player: androidx.media3.exoplayer.ExoPlayer, tracks: Tracks) {
+    val list = tracksOf(tracks, C.TRACK_TYPE_TEXT)
+    val disabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+    val byLang = list.groupBy { it.format.language ?: "und" }
+    val current = list.firstOrNull { it.selected }
+    var lang by remember { mutableStateOf<String?>(if (disabled) null else current?.format?.language ?: byLang.keys.firstOrNull()) }
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(0.45f)) {
+            Text("Talen", color = Z.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item {
+                    LangRow("Geen", null, lang == null) {
+                        lang = null
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                    }
+                }
+                val keys = byLang.keys.toList()
+                items(keys.size) { i ->
+                    val k = keys[i]
+                    LangRow(langName(k), byLang[k]?.size, lang == k) { lang = k }
+                }
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(0.55f)) {
+            Text("Ondertitels", color = Z.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            val opts = lang?.let { byLang[it] } ?: emptyList()
+            if (lang == null) Text("Ondertitels staan uit.", color = Z.dim, fontSize = 14.sp)
+            else if (list.isEmpty()) Text("Geen ondertitels gevonden.", color = Z.dim, fontSize = 14.sp)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(opts.size) { i ->
+                    val t = opts[i]
+                    val on = t.selected && !disabled
+                    OptionCard(t.format.label ?: "${langName(t.format.language)} ${i + 1}", null, on) {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                            .setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index))
+                            .build()
+                    }
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun LangRow(name: String, count: Int?, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .tv(RoundedCornerShape(22.dp), onClick)
+            .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(22.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (count != null) {
+            Box(Modifier.size(24.dp).background(if (on) Color(0xFFDDDDDD) else Color(0xFF3A3A3A), CircleShape), contentAlignment = Alignment.Center) {
+                Text("$count", color = if (on) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionCard(title: String, sub: String?, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .tv(RoundedCornerShape(16.dp), onClick)
+            .background(if (on) Color.White else Color(0xFF262626), RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, color = if (on) Color(0xFF444444) else Z.dim, fontSize = 12.sp)
+        }
+        if (on) Text("✓", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+private fun audioLabel(f: androidx.media3.common.Format): String {
+    val ch = when (f.channelCount) { 1 -> "mono"; 2 -> "stereo"; 6 -> "5.1 surround"; 8 -> "7.1 surround"; -1 -> null; else -> "${f.channelCount} kanalen" }
+    val codec = when (f.sampleMimeType) {
+        "audio/eac3", "audio/eac3-joc" -> "E-AC-3"; "audio/ac3" -> "AC-3"; "audio/mp4a-latm" -> "AAC"; "audio/vnd.dts", "audio/vnd.dts.hd" -> "DTS"
+        "audio/true-hd" -> "TrueHD"; "audio/opus" -> "Opus"; "audio/mpeg" -> "MP3"; "audio/flac" -> "FLAC"; else -> null
+    }
+    return listOfNotNull(langName(f.language), ch, codec?.let { "($it)" }).joinToString(", ").replace(", (", " (")
+}
+
+/** Geluid: de sporen links, versterking rechts. */
+@Composable
+private fun AudioPanel(player: androidx.media3.exoplayer.ExoPlayer, tracks: Tracks, boost: Int, onBoost: (Int) -> Unit) {
+    val list = tracksOf(tracks, C.TRACK_TYPE_AUDIO)
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(0.6f)) {
+            Text("Geluidssporen", color = Z.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            if (list.isEmpty()) Text("Nog geen geluidssporen.", color = Z.dim, fontSize = 14.sp)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(list.size) { i ->
+                    val t = list[i]
+                    OptionCard(t.format.label ?: audioLabel(t.format), if (t.format.label != null) audioLabel(t.format) else null, t.selected) {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index))
+                            .build()
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(0.4f)) {
+            Text("Versterking", color = Z.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            Text("Voor zachte films: maak het geluid harder dan normaal.", color = Z.dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Chip("−", false) { onBoost((boost - 3).coerceAtLeast(0)) }
+                Text("$boost dB", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Chip("+", false) { onBoost((boost + 3).coerceAtMost(15)) }
+            }
+            if (boost > 0) {
+                Spacer(Modifier.height(10.dp))
+                Chip("Normaal", false) { onBoost(0) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
+    val opts = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(opts.size) { i ->
+            val o = opts[i]
+            OptionCard(if (o == 1f) "Normaal (1×)" else "${o}×", null, speed == o) { onSpeed(o) }
+        }
+    }
+}
+
+/** Samen kijken vanuit de speler: party starten of zien wie er meekijkt. */
+@Composable
+private fun PartyPanel() {
+    val app = App.instance
+    val party = app.party
+    if (!party.active) {
+        Text(
+            "Start een party en stuur de code naar je vrienden. Dan kijken jullie deze film samen: pauze en spoelen gaan bij iedereen.",
+            color = Z.dim,
+            fontSize = 14.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        LukuButton(if (party.connecting) "Verbinden…" else "Party starten", icon = Icons.Filled.Groups) {
+            party.create(app.prefs.partyName.ifBlank { "MALUKU" })
+        }
+        party.error?.let { Text(it, color = Z.bad, modifier = Modifier.padding(top = 10.dp)) }
+        Spacer(Modifier.height(12.dp))
+        Text("Meedoen met een code? Ga naar het tabblad Samen.", color = Z.dim, fontSize = 13.sp)
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFF262626), RoundedCornerShape(18.dp)).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Party-code", color = Z.dim, fontSize = 13.sp)
+        Text(party.code ?: "", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+        Text(if (party.connected) "Stuur deze code naar je vrienden" else "Opnieuw verbinden…", color = Z.dim, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(12.dp))
+    Text("In de party (${party.members.size})", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+        items(party.members.size) { i ->
+            val m = party.members[i]
+            Text((if (m.host) "👑 " else "👤 ") + m.name + (if (m.id == party.myId) " (jij)" else ""), color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(vertical = 4.dp))
+        }
+        if (party.amHost) item {
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Iedereen bedient", !party.hostOnly) { party.changeHostOnly(false) }
+                Chip("Alleen ik", party.hostOnly) { party.changeHostOnly(true) }
+            }
+        }
+        if (party.chat.isNotEmpty()) {
+            item { Text("Chat", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+            val last = party.chat.takeLast(6)
+            items(last.size) { i -> Text(last[i], color = Color(0xFFDDDDDD), fontSize = 14.sp) }
+        }
+    }
+}
 
 /**
  * Haalt ondertitels vooraf zelf op (max. een paar seconden per stuk) en geeft lokale bestanden terug.
@@ -359,63 +1040,3 @@ private suspend fun downloadSubs(ctx: android.content.Context, list: List<Subtit
     }
 
 
-/**
- * Knoppen van de afstandsbediening tijdens een video.
- * - Bediening verborgen: OK = pauze/play, links/rechts = 10 s terug/verder, omhoog/omlaag = bediening tonen.
- * - Bediening zichtbaar: je kunt met de pijltjes door de knoppen (ook ondertitels ⚙/CC) en met OK kiezen.
- * - Terug: eerst de bediening verbergen, daarna pas het scherm sluiten.
- */
-private fun handleRemote(e: android.view.KeyEvent, player: androidx.media3.common.Player, pv: PlayerView?): Boolean {
-    pv ?: return false
-
-    val code = e.keyCode
-    val down = e.action == android.view.KeyEvent.ACTION_DOWN
-    // Mediaknoppen werken altijd
-    when (code) {
-        android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_HEADSETHOOK -> {
-            if (down) { player.playWhenReady = !player.playWhenReady; pv.showController() }
-            return true
-        }
-        android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) player.playWhenReady = true; return true }
-        android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) { player.playWhenReady = false; pv.showController() }; return true }
-        android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) player.seekTo(player.currentPosition + 10_000); return true }
-        android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) player.seekTo(maxOf(0, player.currentPosition - 10_000)); return true }
-    }
-    val visible = pv.isControllerFullyVisible
-    if (code == android.view.KeyEvent.KEYCODE_BACK) {
-        if (visible) { if (down) pv.hideController(); return true }
-        return false
-    }
-    val isDpad = code in listOf(
-        android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
-        android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-        android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
-    )
-    if (!isDpad) return false
-    if (!visible) {
-        if (!down) return true
-        when (code) {
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> player.seekTo(maxOf(0, player.currentPosition - 10_000))
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> player.seekTo(player.currentPosition + 10_000)
-            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {}
-            else -> player.playWhenReady = !player.playWhenReady
-        }
-        pv.showController()
-        focusController(pv)
-        return true
-    }
-    // Bediening zichtbaar: zorg dat een knop in de bediening de focus heeft, dan doet Android de rest
-    pv.showController() // timer opnieuw starten
-    if (pv.findFocus() == null || pv.findFocus() === pv) {
-        if (down) focusController(pv)
-        return true
-    }
-    return false // normale Android-bediening (focus zit al in de knoppen)
-}
-
-private fun focusController(pv: PlayerView) {
-    pv.post {
-        val btn = pv.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_play_pause)
-        btn?.requestFocus()
-    }
-}
