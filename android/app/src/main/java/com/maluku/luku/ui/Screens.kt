@@ -48,6 +48,30 @@ import com.maluku.luku.data.CatalogDef
 import com.maluku.luku.data.LibItem
 import com.maluku.luku.data.MetaPreview
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import coil.compose.AsyncImage
+import com.maluku.luku.data.stillFor
+import com.maluku.luku.data.typeLabel
+import kotlinx.coroutines.delay
 
 @Composable
 fun lukuFieldColors() = OutlinedTextFieldDefaults.colors(
@@ -138,7 +162,7 @@ fun LoginScreen(onDone: () -> Unit) {
     }
 }
 
-// ======================= Home =======================
+// ======================= Home (Nuvio-stijl) =======================
 
 @Composable
 fun HomeScreen(nav: Nav) {
@@ -148,6 +172,7 @@ fun HomeScreen(nav: Nav) {
     var reload by remember { mutableIntStateOf(0) }
     val libItems by app.library.items.collectAsState()
     val continueList = remember(libItems) { app.library.continueWatching() }
+    val hp = if (isTv()) 0.dp else 16.dp
 
     LaunchedEffect(reload) {
         try {
@@ -160,58 +185,170 @@ fun HomeScreen(nav: Nav) {
     }
     LaunchedEffect(Unit) { runCatching { app.library.refresh() } }
 
-    Column(Modifier.fillMaxSize()) {
-        SearchBarStub(nav)
-        when {
-            error != null -> ErrorBox(error!!) { reload++ }
-            catalogs.isEmpty() && continueList.isEmpty() -> Loading("Je add-ons laden…")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
-                if (continueList.isNotEmpty()) {
-                    item(key = "continue") {
-                        SectionTitle("Verder kijken")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(4.dp)) {
+    when {
+        error != null -> ErrorBox(error!!) { reload++ }
+        catalogs.isEmpty() && continueList.isEmpty() -> Loading("Je add-ons laden…")
+        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace())) {
+            catalogs.firstOrNull()?.let { first -> item(key = "hero") { HeroBanner(nav, first) } }
+            if (continueList.isNotEmpty()) {
+                item(key = "continue") {
+                    Column {
+                        Box(Modifier.padding(horizontal = hp)) { RowHeader("Verder kijken") }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = hp, vertical = 4.dp)) {
                             items(continueList, key = { it.id }) { li ->
                                 ContinueCard(li) { nav.go(Screen.Detail(li.type, li.id)) }
                             }
                         }
                     }
                 }
-                items(catalogs) { c -> CatalogRow(nav, c) }
+            }
+            items(catalogs.size) { i -> CatalogRow(nav, catalogs[i]) }
+        }
+    }
+}
+
+/** Grote banner bovenaan die door een paar titels bladert (zoals Nuvio). */
+@Composable
+private fun HeroBanner(nav: Nav, c: CatalogDef) {
+    val app = App.instance
+    val tv = isTv()
+    var list by remember(c) { mutableStateOf<List<MetaPreview>>(emptyList()) }
+    LaunchedEffect(c) { list = runCatching { app.stremio.catalog(c) }.getOrDefault(emptyList()).take(6) }
+    val screenH = LocalConfiguration.current.screenHeightDp
+    val h = (screenH * if (tv) 0.62f else 0.58f).dp
+    if (list.isEmpty()) {
+        Box(Modifier.fillMaxWidth().height(h).background(Z.panel))
+        return
+    }
+    val pager = rememberPagerState { list.size }
+    LaunchedEffect(list) {
+        while (true) {
+            delay(8000)
+            pager.animateScrollToPage((pager.currentPage + 1) % list.size)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(h)) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+            val item = list[page]
+            val img = if (tv) item.background ?: bgFor(item.id) ?: item.poster else item.poster ?: item.background
+            AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.25f to Color.Transparent, 0.55f to Color.Transparent, 1f to Z.bg)))
+        if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xCC0D0D0D), Color.Transparent))))
+        val item = list[pager.currentPage.coerceIn(0, list.size - 1)]
+        var meta by remember(item.id) { mutableStateOf(app.stremio.cachedMeta(item.type, item.id)) }
+        LaunchedEffect(item.id) { if (meta == null) meta = runCatching { app.stremio.meta(item.type, item.id) }.getOrNull() }
+        Column(
+            Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter).fillMaxWidth(if (tv) 0.5f else 1f)
+                .padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
+            horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally,
+        ) {
+            val logo = meta?.logo ?: item.logo ?: logoFor(item.id)
+            LogoOrTitle(item.id, logo, item.name, if (tv) 90.dp else 80.dp, if (tv) Alignment.CenterStart else Alignment.Center)
+            Spacer(Modifier.height(10.dp))
+            val m = meta
+            val line = listOfNotNull(if (item.type == "series") "Serie" else "Film", m?.genres?.firstOrNull()?.let { com.maluku.luku.data.Folders.genreLabel(it) }, (m?.year ?: item.year)?.take(4)).joinToString(" • ")
+            Text(line, color = Color(0xFFDDDDDD), fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                statusLabel(m?.status)?.let { OutlineBadge(it) }
+                m?.imdbRating?.let { ImdbTag(it) }
+            }
+            Spacer(Modifier.height(14.dp))
+            LukuButton("Bekijk details", modifier = Modifier.widthIn(min = 170.dp)) { nav.go(Screen.Detail(item.type, item.id)) }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (i in list.indices) {
+                    val on = i == pager.currentPage
+                    Box(Modifier.size(if (on) 18.dp else 6.dp, 6.dp).background(if (on) Color.White else Color(0x66FFFFFF), RoundedCornerShape(3.dp)))
+                }
             }
         }
     }
 }
 
+fun bgFor(id: String): String? = if (id.startsWith("tt")) "https://images.metahub.space/background/large/$id/img" else null
+fun logoFor(id: String): String? = if (id.startsWith("tt")) "https://images.metahub.space/logo/medium/$id/img" else null
+
+fun statusLabel(s: String?): String? = when (s?.lowercase()) {
+    null, "" -> null
+    "continuing", "returning series", "in production" -> "LOOPT NOG"
+    "ended", "canceled", "cancelled" -> "AFGELOPEN"
+    else -> s.uppercase()
+}
+
+/** Titel-logo (plaatje) of anders de naam in grote letters. */
+@Composable
+fun LogoOrTitle(key: String, logo: String?, name: String, height: Dp, align: Alignment) {
+    var failed by remember(key, logo) { mutableStateOf(logo == null) }
+    if (!failed) {
+        AsyncImage(
+            model = logo,
+            contentDescription = name,
+            contentScale = ContentScale.Fit,
+            alignment = align,
+            onError = { failed = true },
+            modifier = Modifier.fillMaxWidth(0.8f).height(height),
+        )
+    } else {
+        Text(
+            name,
+            color = Z.text,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Black,
+            lineHeight = 34.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (align == Alignment.Center) TextAlign.Center else TextAlign.Start,
+        )
+    }
+}
+
+/** Brede kaart voor "Verder kijken": beeld van de aflevering, tijd over en voortgang. */
 @Composable
 fun ContinueCard(li: LibItem, onClick: () -> Unit) {
-    Column(Modifier.width(130.dp)) {
+    val app = App.instance
+    val w = if (isTv()) 300.dp else 250.dp
+    var meta by remember(li.id) { mutableStateOf(app.stremio.cachedMeta(li.type, li.id)) }
+    LaunchedEffect(li.id) { if (meta == null && li.type == "series") meta = runCatching { app.stremio.meta(li.type, li.id) }.getOrNull() }
+    val video = meta?.videos?.firstOrNull { it.id == li.videoId }
+    val still = video?.thumbnail ?: stillFor(li.type, li.id, li.videoId) ?: li.poster
+    Column(Modifier.width(w)) {
         Box(
             Modifier
-                .tv(RoundedCornerShape(10.dp), onClick)
-                .width(130.dp)
-                .height(195.dp)
-                .background(Z.panel2, RoundedCornerShape(10.dp)),
+                .tv(RoundedCornerShape(14.dp), onClick)
+                .width(w)
+                .aspectRatio(16f / 9f)
+                .background(Z.panel2, RoundedCornerShape(14.dp)),
         ) {
-            if (li.poster != null) {
-                coil.compose.AsyncImage(
-                    model = li.poster,
-                    contentDescription = li.name,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            var failed by remember(still) { mutableStateOf(false) }
+            AsyncImage(
+                model = if (failed) li.poster else still,
+                contentDescription = li.name,
+                contentScale = ContentScale.Crop,
+                onError = { failed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xAA000000))))
+            val left = (li.duration - li.timeOffset) / 60_000
+            if (li.duration > 0 && left > 0) {
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                    Text("nog $left min", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Z.panel2))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(li.progress.coerceAtLeast(0.03f)).height(5.dp).background(Z.accent))
+            ProgressLine(li.progress, Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
         }
-        Text(li.name, color = Z.text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-        val ep = li.videoId?.split(":")?.takeIf { it.size >= 3 }?.let { "S${it[1]}E${it[2]}" }
-        if (ep != null) Text(ep, color = Z.dim, fontSize = 11.sp)
+        val parts = li.videoId?.split(":")?.takeIf { it.size >= 3 }
+        if (parts != null) Text("S${parts[1]} E${parts[2]}", color = Z.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(li.name, color = Z.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (parts == null) 8.dp else 0.dp))
+        if (video != null) Text(video.title, color = Z.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun CatalogRow(nav: Nav, c: CatalogDef) {
     val app = App.instance
+    val hp = if (isTv()) 0.dp else 16.dp
     var items by remember(c) { mutableStateOf<List<MetaPreview>?>(null) }
     LaunchedEffect(c) {
         items = runCatching { app.stremio.catalog(c) }.getOrDefault(emptyList())
@@ -219,25 +356,24 @@ fun CatalogRow(nav: Nav, c: CatalogDef) {
     val list = items
     if (list != null && list.isEmpty()) return
     Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionTitle(c.title) }
-            Box(
-                Modifier
-                    .tv(RoundedCornerShape(8.dp)) { nav.go(Screen.CatalogAll(c)) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) { Text("ALLES ZIEN ›", color = Z.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-        }
+        Box(Modifier.padding(horizontal = hp)) { RowHeader(c.name.ifBlank { typeLabel(c.type) } + " - " + typeLabel(c.type)) { nav.go(Screen.CatalogAll(c)) } }
         if (list == null) {
-            Box(Modifier.height(60.dp)) { Text("Laden…", color = Z.dim) }
+            Box(Modifier.height(200.dp).padding(horizontal = hp)) { Text("Laden…", color = Z.dim) }
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(4.dp)) {
-                items(list) { m -> Poster(m, width = 140, showTitle = false) { nav.go(Screen.Detail(m.type, m.id)) } }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = hp, vertical = 4.dp)) {
+                items(list.size) { i -> val m = list[i]; Poster(m, width = if (isTv()) 140 else 118) { nav.go(Screen.Detail(m.type, m.id)) } }
             }
         }
     }
 }
 
-// ======================= Zoeken =======================
+// ======================= Zoeken + Ontdekken (Nuvio-stijl) =======================
+
+@Composable
+fun posterColumns(): GridCells {
+    val w = LocalConfiguration.current.screenWidthDp
+    return if (w < 600) GridCells.Fixed(3) else GridCells.Adaptive(140.dp)
+}
 
 @Composable
 fun SearchScreen(nav: Nav) {
@@ -246,50 +382,157 @@ fun SearchScreen(nav: Nav) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<MetaPreview>?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
+
+    // Ontdekken
+    val types = listOf("movie" to "Films", "series" to "Series")
+    var typeIdx by remember { mutableIntStateOf(0) }
+    val type = types[typeIdx].first
+    val catalogs = remember(type, app.stremio.addons) { app.stremio.discoverCatalogs(type) }
+    var catIdx by remember(type) { mutableIntStateOf(0) }
+    val catalog = catalogs.getOrNull(catIdx)
+    val genreEx = catalog?.genreExtra
+    var genre by remember(catalog) { mutableStateOf(if (genreEx?.required == true) genreEx.options.firstOrNull() else null) }
+    var items by remember { mutableStateOf<List<MetaPreview>?>(null) }
+    var more by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf<String?>(null) }
+    val grid = rememberLazyGridState()
+
+    fun filters(): Map<String, String> {
+        val g = genre ?: return emptyMap()
+        return mapOf((genreEx?.name ?: "genre") to g)
+    }
 
     fun run() {
-        if (query.isBlank()) return
+        val q = query.trim()
+        if (q.isEmpty()) { results = null; return }
         busy = true
         scope.launch {
-            results = runCatching { app.stremio.search(query.trim()) }.getOrDefault(emptyList())
-            busy = false
+            val r = runCatching { app.stremio.search(q) }.getOrDefault(emptyList())
+            if (query.trim() == q) { results = r; busy = false }
         }
     }
 
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Zoeken terwijl je typt (na een korte pauze)
+    LaunchedEffect(query) {
+        if (query.isBlank()) { results = null; busy = false; return@LaunchedEffect }
+        delay(600)
+        run()
+    }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LukuButton("←", primary = false) { nav.back() }
-            Spacer(Modifier.width(12.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("Zoek een film of serie") },
-                singleLine = true,
-                colors = lukuFieldColors(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { run() }),
-                modifier = Modifier.weight(1f).focusRequester(focus),
-            )
-            Spacer(Modifier.width(12.dp))
-            LukuButton("Zoeken") { run() }
+    LaunchedEffect(catalog, genre) {
+        items = null
+        more = true
+        val c = catalog ?: run { items = emptyList(); return@LaunchedEffect }
+        val list = runCatching { app.stremio.catalog(c, filters = filters()) }.getOrDefault(emptyList())
+        items = list
+        more = c.supportsSkip && list.isNotEmpty()
+    }
+
+    fun loadMore() {
+        val c = catalog ?: return
+        val cur = items ?: return
+        if (loadingMore || !more || query.isNotBlank()) return
+        loadingMore = true
+        scope.launch {
+            val extra = runCatching { app.stremio.catalog(c, filters = filters(), skip = cur.size) }.getOrDefault(emptyList())
+            val merged = (cur + extra).distinctBy { it.id }
+            more = merged.size > cur.size
+            items = merged
+            loadingMore = false
         }
-        Spacer(Modifier.height(16.dp))
-        val r = results
-        when {
-            busy -> Loading("Zoeken…")
-            r == null -> Text("Typ een titel en druk op Zoeken.", color = Z.dim)
-            r.isEmpty() -> Text("Niets gevonden.", color = Z.dim)
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(140.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(4.dp),
-            ) {
-                items(r) { m -> Poster(m) { nav.go(Screen.Detail(m.type, m.id)) } }
+    }
+
+    LaunchedEffect(grid, items) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last -> if (last >= (items?.size ?: 0) - 6) loadMore() }
+    }
+
+    val searching = query.isNotBlank()
+    val shown: List<MetaPreview>? = if (searching) results else items
+
+    LazyVerticalGrid(
+        state = grid,
+        columns = posterColumns(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomSpace()),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                ScreenTitle("Zoeken")
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Zoek films en series…", color = Z.dim) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Z.dim) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        { RoundIcon(Icons.Filled.Close, "Wissen", size = 32.dp, bg = Color.Transparent) { query = "" } }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Z.panel2,
+                        unfocusedContainerColor = Z.panel2,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedTextColor = Z.text,
+                        unfocusedTextColor = Z.text,
+                        cursorColor = Z.text,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { run() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+        }
+        if (!searching) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Text("Ontdekken", color = Z.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item { DropButton(types[typeIdx].second) { picker = "type" } }
+                        if (catalogs.isNotEmpty()) item { DropButton(catalog?.name?.ifBlank { catalog.id } ?: "Catalogus", Modifier.widthIn(max = 220.dp)) { picker = "catalog" } }
+                        if (genreEx != null) item { DropButton(genre?.let { com.maluku.luku.data.Folders.genreLabel(it) } ?: "Alle genres") { picker = "genre" } }
+                    }
+                    if (catalog != null) {
+                        Text("${catalog.addonName} • ${typeLabel(catalog.type)}", color = Z.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
+        }
+        when {
+            searching && busy && shown == null -> item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.height(200.dp)) { Loading("Zoeken…") } }
+            !searching && catalogs.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Text("Geen catalogi gevonden bij je add-ons.", color = Z.dim) }
+            shown == null -> item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.height(200.dp)) { Loading() } }
+            shown.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Text("Niets gevonden.", color = Z.dim) }
+            else -> {
+                items(shown.size) { i -> val m = shown[i]; GridPoster(m) { nav.go(Screen.Detail(m.type, m.id)) } }
+                if (!searching && loadingMore) item(span = { GridItemSpan(maxLineSpan) }) { Text("Meer laden…", color = Z.dim, modifier = Modifier.padding(16.dp)) }
+            }
+        }
+    }
+
+    when (picker) {
+        "type" -> PickerDialog("Type", types.map { it.second }, typeIdx, { typeIdx = it }) { picker = null }
+        "catalog" -> PickerDialog(
+            "Catalogus",
+            catalogs.map { c -> c.name.ifBlank { c.id } + if (catalogs.count { it.name == c.name } > 1) " · ${c.addonName}" else "" },
+            catIdx,
+            { catIdx = it },
+        ) { picker = null }
+        "genre" -> {
+            val g = genreEx
+            if (g != null) {
+                val opts = (if (g.required) emptyList() else listOf<String?>(null)) + g.options
+                PickerDialog(
+                    "Genre",
+                    opts.map { it?.let { o -> com.maluku.luku.data.Folders.genreLabel(o) } ?: "Alle genres" },
+                    opts.indexOf(genre).coerceAtLeast(0),
+                    { genre = opts[it] },
+                ) { picker = null }
+            } else picker = null
         }
     }
 }
@@ -369,54 +612,80 @@ fun AddonsScreen(nav: Nav) {
     }
 }
 
-// ======================= Instellingen =======================
+// ======================= Profiel (instellingen) =======================
 
 @Composable
 fun SettingsScreen(nav: Nav) {
     val app = App.instance
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = bottomSpace())) {
+        item { ScreenTitle("Profiel") }
         item {
-            TopBar(nav, "Instellingen")
-            SectionTitle("Taal")
-            androidx.compose.foundation.layout.Row {
-                listOf("nl" to "🇳🇱 Nederlands", "en" to "🇬🇧 English", "es" to "🇪🇸 Español").forEach { (code, label) ->
-                    Chip(label, I18n.lang == code) {
-                        I18n.lang = code
-                        app.prefs.lang = code
-                    }
-                    Spacer(Modifier.width(8.dp))
+            Row(
+                Modifier.fillMaxWidth().background(Z.panel, RoundedCornerShape(20.dp)).padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(58.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(app.prefs.partyName.ifBlank { "MALUKU" }, color = Z.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        app.prefs.email?.let { "Ingelogd als $it" } ?: "Zonder account (alleen Cinemeta + zelf toegevoegde add-ons)",
+                        color = Z.dim,
+                        fontSize = 13.sp,
+                    )
                 }
             }
-            SectionTitle("Account")
-            Text(
-                app.prefs.email?.let { "Ingelogd als $it" } ?: "Zonder account (alleen Cinemeta + zelf toegevoegde add-ons)",
-                color = Z.dim,
-            )
-            Spacer(Modifier.height(8.dp))
-            LukuButton("Uitloggen", primary = false) {
-                app.prefs.logout()
-                nav.reset(Screen.Login)
+        }
+        item {
+            SettingsCard("Taal") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(3) { i ->
+                        val (code, label) = listOf("nl" to "🇳🇱 Nederlands", "en" to "🇬🇧 English", "es" to "🇪🇸 Español")[i]
+                        Chip(label, I18n.lang == code) {
+                            I18n.lang = code
+                            app.prefs.lang = code
+                        }
+                    }
+                }
             }
         }
         item {
-            SectionTitle("Add-ons")
-            Text("${app.stremio.addons.size} add-ons uit je Stremio-account", color = Z.dim, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            LukuButton("🧩  Add-ons beheren", primary = false) { nav.go(Screen.Addons) }
+            SettingsCard("Add-ons") {
+                Text("${app.stremio.addons.size} add-ons uit je Stremio-account", color = Z.dim, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                LukuButton("Add-ons beheren", primary = false) { nav.go(Screen.Addons) }
+            }
         }
         item {
-            SectionTitle("Opslag")
-            Text(
-                "Vrij op dit apparaat: " + String.format("%.1f GB", app.torrents.freeBytes() / 1e9) +
-                    ". Films worden tijdelijk opgeslagen en na het kijken weer verwijderd.",
-                color = Z.dim,
-                fontSize = 13.sp,
-            )
+            SettingsCard("Opslag") {
+                Text(
+                    "Vrij op dit apparaat: " + String.format("%.1f GB", app.torrents.freeBytes() / 1e9) +
+                        ". Films worden tijdelijk opgeslagen en na het kijken weer verwijderd.",
+                    color = Z.dim,
+                    fontSize = 13.sp,
+                )
+            }
         }
         item {
-            SectionTitle("Over")
+            SettingsCard("Account") {
+                LukuButton("Uitloggen", primary = false) {
+                    app.prefs.logout()
+                    nav.reset(Screen.Login)
+                }
+            }
+        }
+        item {
             val ver = remember { runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrDefault("") }
-            Text("Teyfey Luku $ver · gemaakt voor MALUKU", color = Z.dim, fontSize = 13.sp)
+            Text("Teyfey Luku $ver · gemaakt voor MALUKU", color = Z.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsCard(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Z.panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
+        Text(title, color = Z.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        content()
     }
 }

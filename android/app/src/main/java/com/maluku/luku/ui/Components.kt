@@ -9,16 +9,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,11 +36,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -48,9 +56,9 @@ fun isTv(): Boolean {
     return remember { ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
 }
 
-/** Klikbaar met de afstandsbediening: gele rand als hij geselecteerd is (goed zichtbaar vanaf de bank). */
+/** Klikbaar met vinger én afstandsbediening: witte rand en iets groter als hij geselecteerd is. */
 @Composable
-fun Modifier.tv(shape: RoundedCornerShape = RoundedCornerShape(10.dp), onClick: () -> Unit): Modifier {
+fun Modifier.tv(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): Modifier {
     var focused by remember { mutableStateOf(false) }
     return this
         .onFocusChanged { focused = it.isFocused }
@@ -60,126 +68,150 @@ fun Modifier.tv(shape: RoundedCornerShape = RoundedCornerShape(10.dp), onClick: 
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 }
 
+/** Pil-knop: wit met zwarte tekst (hoofdknop) of donkergrijs met witte tekst. */
 @Composable
 fun LukuButton(
     text: String,
     modifier: Modifier = Modifier,
     primary: Boolean = true,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
-    Box(
+    val shape = RoundedCornerShape(28.dp)
+    Row(
         modifier
-            .tv(RoundedCornerShape(10.dp)) { if (enabled) onClick() }
-            .background(if (primary) Z.accent.copy(alpha = if (enabled) 1f else 0.4f) else Z.panel2, RoundedCornerShape(10.dp))
-            .padding(horizontal = 18.dp, vertical = 11.dp),
-        contentAlignment = Alignment.Center,
+            .tv(shape) { if (enabled) onClick() }
+            .background(if (primary) Z.accent.copy(alpha = if (enabled) 1f else 0.4f) else Z.pill, shape)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        val fg = if (primary) Z.onAccent else Z.text
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Rond knopje met een icoon (zoals ••• , ＋ en ← in Nuvio). */
 @Composable
-fun Poster(item: MetaPreview, width: Int = 130, showTitle: Boolean = true, onClick: () -> Unit) {
+fun RoundIcon(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    bg: Color = Z.pill,
+    tint: Color = Z.text,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier.size(size).tv(CircleShape, onClick).background(bg, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size * 0.5f)) }
+}
+
+/** Staande poster met afgeronde hoeken, titel (wit) en jaar (grijs) eronder. */
+@Composable
+fun Poster(item: MetaPreview, width: Int = 120, showTitle: Boolean = true, onClick: () -> Unit) {
     val libItems by com.maluku.luku.App.instance.library.items.collectAsState()
     val inLib = libItems.any { it.id == item.id && it.inLibrary }
     Column(Modifier.width(width.dp)) {
         Box(
             Modifier
-                .tv(RoundedCornerShape(10.dp), onClick)
+                .tv(RoundedCornerShape(12.dp), onClick)
                 .width(width.dp)
                 .height((width * 1.5f).dp)
-                .background(Z.panel2, RoundedCornerShape(10.dp)),
+                .background(Z.panel2, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (item.poster != null) {
-                AsyncImage(
-                    model = item.poster,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(item.name, color = Z.dim, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
-            }
-            if (inLib) {
-                Box(
-                    Modifier.align(Alignment.TopStart).padding(8.dp).size(26.dp).background(Z.accent, RoundedCornerShape(13.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
-            }
+            PosterImage(item)
+            if (inLib) LibCheck(Modifier.align(Alignment.TopStart))
         }
-        if (showTitle) {
-            Text(
-                item.name,
-                color = Z.text,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (item.year != null) Text(item.year, color = Z.dim, fontSize = 11.sp)
-        }
+        if (showTitle) PosterCaption(item)
     }
 }
 
-/** Poster die de hele breedte van een rastervak vult (zoals in Stremio Ontdekken/Bibliotheek). */
+@Composable
+private fun PosterImage(item: MetaPreview) {
+    if (item.poster != null) {
+        AsyncImage(model = item.poster, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    } else {
+        Text(item.name, color = Z.dim, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+    }
+}
+
+@Composable
+private fun PosterCaption(item: MetaPreview) {
+    Text(item.name, color = Z.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+    if (item.year != null) Text(item.year, color = Z.dim, fontSize = 12.sp, maxLines = 1)
+}
+
+@Composable
+private fun LibCheck(modifier: Modifier) {
+    Box(
+        modifier.padding(7.dp).size(24.dp).background(Color(0xCC000000), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+}
+
+/** Poster die de hele breedte van een rastervak vult, met titel en jaar eronder. */
 @Composable
 fun GridPoster(
     item: MetaPreview,
     progress: Float? = null,
+    showTitle: Boolean = true,
     onFocus: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val libItems by com.maluku.luku.App.instance.library.items.collectAsState()
     val inLib = libItems.any { it.id == item.id && it.inLibrary }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(2f / 3f)
-            .onFocusChanged { if (it.isFocused) onFocus?.invoke() }
-            .tv(RoundedCornerShape(14.dp), onClick)
-            .background(Z.panel2, RoundedCornerShape(14.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (item.poster != null) {
-            AsyncImage(model = item.poster, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Text(item.name, color = Z.dim, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
-        }
-        if (inLib) {
-            Box(
-                Modifier.align(Alignment.TopStart).padding(10.dp).size(28.dp).background(Z.accent, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-        }
-        if (progress != null && progress > 0f) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                    .fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF), RoundedCornerShape(3.dp)),
-            ) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0.03f, 1f)).height(5.dp).background(Color.White, RoundedCornerShape(3.dp)))
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .onFocusChanged { if (it.isFocused) onFocus?.invoke() }
+                .tv(RoundedCornerShape(12.dp), onClick)
+                .background(Z.panel2, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            PosterImage(item)
+            if (inLib) LibCheck(Modifier.align(Alignment.TopStart))
+            if (progress != null && progress > 0f) {
+                ProgressLine(progress, Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
             }
         }
+        if (showTitle) PosterCaption(item)
     }
 }
 
-/** Keuzeknop met pijltje, zoals "Films ▾" bovenaan Ontdekken. */
+/** Dunne witte voortgangsbalk op een grijze ondergrond. */
+@Composable
+fun ProgressLine(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
+    Box(modifier.fillMaxWidth().height(height).background(Color(0x55FFFFFF), RoundedCornerShape(height))) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0.03f, 1f)).height(height).background(Color.White, RoundedCornerShape(height)))
+    }
+}
+
+/** Pil-knop met pijltje, zoals "Movies ▾". */
 @Composable
 fun DropButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
             .tv(RoundedCornerShape(24.dp), onClick)
-            .background(Z.panel2, RoundedCornerShape(24.dp))
-            .padding(horizontal = 18.dp, vertical = 11.dp),
+            .background(Z.pill, RoundedCornerShape(24.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Z.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Text("  ▾", color = Z.dim, fontSize = 15.sp)
+        Text(label, color = Z.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text("  ▾", color = Z.dim, fontSize = 14.sp)
     }
 }
 
-/** Keuzelijst (zoals het onderste menu in Stremio): huidige keuze paars met ✓. */
+/** Keuzelijst: huidige keuze wit en vet met ✓. */
 @Composable
 fun PickerDialog(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
@@ -187,7 +219,7 @@ fun PickerDialog(title: String, options: List<String>, selected: Int, onPick: (I
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
-                .background(Z.panel, RoundedCornerShape(18.dp))
+                .background(Z.panel, RoundedCornerShape(22.dp))
                 .padding(vertical = 14.dp),
         ) {
             Text(title, color = Z.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
@@ -197,18 +229,18 @@ fun PickerDialog(title: String, options: List<String>, selected: Int, onPick: (I
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .tv(RoundedCornerShape(8.dp)) { onPick(i); onDismiss() }
+                            .tv(RoundedCornerShape(12.dp)) { onPick(i); onDismiss() }
                             .padding(horizontal = 22.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             options[i],
-                            color = if (on) Z.accent else Z.text,
+                            color = if (on) Z.text else Z.dim,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 17.sp,
                             modifier = Modifier.weight(1f),
                         )
-                        if (on) Text("✓", color = Z.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        if (on) Text("✓", color = Z.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -223,7 +255,7 @@ fun Loading(text: String = "Laden…") {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(color = Z.accent)
+        CircularProgressIndicator(color = Z.text, strokeWidth = 3.dp)
         Text(text, color = Z.dim, modifier = Modifier.padding(top = 14.dp), textAlign = TextAlign.Center)
     }
 }
@@ -245,26 +277,22 @@ fun ErrorBox(text: String, onRetry: (() -> Unit)? = null) {
 fun Brand(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(30.dp).background(Z.accent, RoundedCornerShape(8.dp)),
+            Modifier.size(34.dp).background(Color.White, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
-        ) { Text("M", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
-        Text(
-            "  Teyfey Luku",
-            color = Z.text,
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
-        )
+        ) { Text("M", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 20.sp) }
+        Text("  Teyfey Luku", color = Z.text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
     }
 }
 
+/** Pil-keuze: gekozen = wit met zwarte tekst. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .tv(RoundedCornerShape(20.dp), onClick)
-            .background(if (selected) Z.accent else Z.panel2, RoundedCornerShape(20.dp))
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    ) { Text(text, color = Color.White, fontSize = 14.sp) }
+            .tv(RoundedCornerShape(22.dp), onClick)
+            .background(if (selected) Z.accent else Z.pill, RoundedCornerShape(22.dp))
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    ) { Text(text, color = if (selected) Z.onAccent else Z.text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
 }
 
 @Composable
@@ -272,8 +300,48 @@ fun SectionTitle(text: String) {
     Text(
         text,
         color = Z.text,
-        fontSize = 18.sp,
+        fontSize = 19.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp),
     )
+}
+
+/** Kop van een rij, met rechts een rond ›-knopje (alles zien). */
+@Composable
+fun RowHeader(title: String, onAll: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Z.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (onAll != null) RoundIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Alles zien", size = 32.dp, onClick = onAll)
+    }
+}
+
+/** Grote paginatitel, zoals "Search" in Nuvio. */
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = Z.text, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = modifier.padding(top = 8.dp, bottom = 14.dp))
+}
+
+/** Omrande badge, zoals "TV-MA" of "ONGOING". */
+@Composable
+fun OutlineBadge(text: String) {
+    Box(
+        Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+    ) { Text(text, color = Z.text, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+}
+
+/** "IMDb 8.0" met het cijfer in geel. */
+@Composable
+fun ImdbTag(rating: String, size: Int = 13) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("IMDb ", color = Z.text, fontSize = size.sp, fontWeight = FontWeight.Black)
+        Text(rating, color = Z.imdb, fontSize = size.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Afleveringsbadge "S1 E1" op een plaatje. */
+@Composable
+fun EpBadge(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
 }

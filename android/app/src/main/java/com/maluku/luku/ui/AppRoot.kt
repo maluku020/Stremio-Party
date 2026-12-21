@@ -12,11 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.maluku.luku.App
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,14 +33,14 @@ import com.maluku.luku.data.CatalogDef
 import com.maluku.luku.data.PlayInfo
 import com.maluku.luku.data.StreamItem
 
-/** De vaste onderdelen van het menu (onderaan op de telefoon, links op de tv), net als in Stremio. */
+/** De vaste onderdelen van de zwevende menubalk (onderaan op de telefoon, links op de tv). */
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
-    DISCOVER("Ontdekken", Icons.Filled.Search),
-    LIBRARY("Bibliotheek", Icons.Filled.List),
-    CALENDAR("Kalender", Icons.Filled.DateRange),
-    PARTY("Samen", Icons.Filled.Person),
-    SETTINGS("Instellingen", Icons.Filled.Settings),
+    SEARCH("Zoeken", Icons.Filled.Search),
+    LIBRARY("Bibliotheek", Icons.Filled.VideoLibrary),
+    PARTY("Samen", Icons.Filled.Groups),
+    CALENDAR("Kalender", Icons.Filled.CalendarMonth),
+    PROFILE("Profiel", Icons.Filled.Person),
 }
 
 sealed class Screen {
@@ -110,16 +110,15 @@ fun AppRoot() {
         val screen = nav.current
         // Op een tv een rand vrijlaten, anders valt de tekst buiten beeld (overscan)
         val pad = when {
-            screen is Screen.Player || screen is Screen.Detail -> Modifier
+            screen is Screen.Player || screen is Screen.Detail || screen is Screen.Streams || screen is Screen.Main || screen is Screen.Search -> Modifier
             tv -> Modifier.padding(horizontal = 48.dp, vertical = 27.dp)
-            screen is Screen.Main -> Modifier
             else -> Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
         }
         Box(Modifier.fillMaxSize().background(Z.bg).then(pad)) {
             when (screen) {
                 Screen.Login -> LoginScreen(onDone = { nav.reset(Screen.Main()) })
                 is Screen.Main -> MainShell(nav, screen.tab)
-                Screen.Search -> SearchScreen(nav)
+                Screen.Search -> MainShell(nav, Tab.SEARCH)
                 Screen.Calendar -> CalendarScreen(nav)
                 Screen.Addons -> AddonsScreen(nav)
                 Screen.Discover -> DiscoverScreen(nav)
@@ -136,7 +135,7 @@ fun AppRoot() {
                     "🎉 $n",
                     color = Color.White,
                     fontSize = 14.sp,
-                    modifier = Modifier.background(Color(0xE0241F3A), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.background(Color(0xF0262626), RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
                 )
             }
         }

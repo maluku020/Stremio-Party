@@ -36,8 +36,8 @@ fun PartyScreen(nav: Nav) {
     var ownCode by remember { mutableStateOf("") }
     var chatText by remember { mutableStateOf("") }
 
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
-        item { TopBar(nav, "Samen kijken") }
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = bottomSpace())) {
+        item { ScreenTitle("Samen kijken") }
         if (!party.active) {
             item {
                 Text(
@@ -88,7 +88,7 @@ fun PartyScreen(nav: Nav) {
         } else {
             item {
                 Column(
-                    Modifier.fillMaxWidth().background(Z.panel, RoundedCornerShape(14.dp)).padding(18.dp),
+                    Modifier.fillMaxWidth().background(Z.panel, RoundedCornerShape(20.dp)).padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("Party-code", color = Z.dim, fontSize = 13.sp)
