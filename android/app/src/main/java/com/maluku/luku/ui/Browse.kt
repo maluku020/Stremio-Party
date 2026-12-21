@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.maluku.luku.App
 import com.maluku.luku.data.CatalogDef
 import com.maluku.luku.data.MetaPreview

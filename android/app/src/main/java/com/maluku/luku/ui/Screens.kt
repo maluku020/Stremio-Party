@@ -467,9 +467,9 @@ fun SearchScreen(nav: Nav) {
                     onValueChange = { query = it },
                     placeholder = { Text("Zoek films en series…", color = Z.dim) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Z.dim) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        { RoundIcon(Icons.Filled.Close, "Wissen", size = 32.dp, bg = Color.Transparent) { query = "" } }
-                    } else null,
+                    trailingIcon = {
+                        if (query.isNotEmpty()) RoundIcon(Icons.Filled.Close, "Wissen", size = 32.dp, bg = Color.Transparent) { query = "" }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),
                     colors = TextFieldDefaults.colors(
