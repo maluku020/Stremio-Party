@@ -428,6 +428,7 @@ fun StreamsScreen(nav: Nav, info: PlayInfo) {
     var retry by remember { mutableIntStateOf(0) }
     val (found, done) = rememberStreams(info.type, info.videoId, retry)
     var addon by remember { mutableStateOf<String?>(null) }
+    var quality by remember { mutableStateOf<String?>(null) }
     val free = remember { app.torrents.freeBytes() }
     var meta by remember(info.metaId) { mutableStateOf(app.stremio.cachedMeta(info.type, info.metaId)) }
     LaunchedEffect(info.metaId) { if (meta == null) meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() }
@@ -475,7 +476,9 @@ fun StreamsScreen(nav: Nav, info: PlayInfo) {
                     FastestButton(found, onRace = { top -> nav.go(Screen.Player(top.first(), info, top)) }) { nav.go(Screen.Player(it, info)) }
                 }
             }
-            streamGroups(groups, hp, free, null) { s -> nav.go(Screen.Player(s, info)) }
+            val sel = pickQuality(groups, quality, shown)
+            item(key = "tabs") { QualityTabs(groups, sel?.first, hp) { quality = it } }
+            streamGroups(listOfNotNull(sel), hp, free, null, headers = false) { s -> nav.go(Screen.Player(s, info)) }
             item(key = "foot") {
                 Box(Modifier.padding(horizontal = hp)) {
                     when {
@@ -518,20 +521,45 @@ fun LazyListScope.streamGroups(
     hp: Dp,
     freeBytes: Long,
     playing: StreamItem?,
+    headers: Boolean = true,
     onPick: (StreamItem) -> Unit,
 ) {
     groups.forEach { (q, inQ) ->
-        item(key = "q-$q") {
+        if (headers) item(key = "q-$q") {
             Row(Modifier.padding(start = hp, end = hp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(q, color = Z.text, fontSize = 20.sp, fontWeight = FontWeight.Black)
                 Text("  ${inQ.size}", color = Z.dim, fontSize = 15.sp)
             }
         }
-        items(inQ.size) { i ->
+        items(inQ.size, key = { i -> "s-$q-$i" }) { i ->
             val s = inQ[i]
             Box(Modifier.padding(horizontal = hp, vertical = 5.dp)) {
                 StreamCard(s, freeBytes, playing != null && s.infoHash == playing.infoHash && s.url == playing.url) { onPick(s) }
             }
+        }
+    }
+}
+
+/**
+ * Welk kwaliteit-tabje open staat: wat je zelf koos, anders het tabje met de snelste bron.
+ */
+fun pickQuality(groups: List<Pair<String, List<StreamItem>>>, chosen: String?, all: List<StreamItem>): Pair<String, List<StreamItem>>? {
+    groups.firstOrNull { it.first == chosen }?.let { return it }
+    val best = bestStream(all)
+    return groups.firstOrNull { g -> best != null && g.second.any { it === best } } ?: groups.firstOrNull()
+}
+
+/** Tabjes naast elkaar: 4K · 1080p · 720p · 480p · Overig (met aantal). */
+@Composable
+fun QualityTabs(groups: List<Pair<String, List<StreamItem>>>, selected: String?, hp: Dp, onPick: (String) -> Unit) {
+    if (groups.isEmpty()) return
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = hp, end = hp, top = 18.dp, bottom = 8.dp),
+    ) {
+        items(groups.size) { i ->
+            val (q, list) = groups[i]
+            Chip("$q  ${list.size}", q == selected) { onPick(q) }
         }
     }
 }

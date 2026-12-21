@@ -802,8 +802,11 @@ private fun SourcesPanel(info: PlayInfo, video: Video?, playing: StreamItem, onP
         item { Chip("Alle", addon == null) { addon = null } }
         items(addons.size) { i -> Chip(addons[i], addon == addons[i]) { addon = addons[i] } }
     }
+    var quality by remember { mutableStateOf<String?>(qualityOf(playing)) }
+    val sel = pickQuality(groups, quality, shown)
+    QualityTabs(groups, sel?.first, 0.dp) { quality = it }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        streamGroups(groups, 0.dp, free, playing, onPick)
+        streamGroups(listOfNotNull(sel), 0.dp, free, playing, headers = false, onPick = onPick)
         if (!done) item { Text(if (found.isEmpty()) "Bronnen zoeken bij je add-ons…" else "Meer bronnen laden…", color = Z.dim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp)) }
         else if (found.isEmpty()) item { Text("Geen bronnen gevonden.", color = Z.dim, modifier = Modifier.padding(vertical = 14.dp)) }
     }
