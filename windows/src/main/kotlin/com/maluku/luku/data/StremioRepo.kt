@@ -133,7 +133,9 @@ class StremioRepo(private val prefs: Prefs) {
         for ((k, v) in all) parts += k + "=" + enc(v)
         if (skip > 0) parts += "skip=$skip"
         val extra = if (parts.isEmpty()) "" else "/" + parts.joinToString("&")
-        val json = Net.getJson("${c.base}/catalog/${c.type}/${c.id}$extra.json")
+        val url = "${c.base}/catalog/${c.type}/${c.id}$extra.json"
+        // Zoekresultaten niet onthouden, gewone catalogi wel even (sneller Home)
+        val json = if (search != null) Net.getJson(url) else Net.getJsonCached(url)
         val arr = json.optJSONArray("metas") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parsePreview) }
     }
