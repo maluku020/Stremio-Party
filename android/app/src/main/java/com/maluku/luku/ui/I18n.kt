@@ -130,6 +130,13 @@ private val PATTERNS = listOf(
 
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
     // Nuvio-look
+    "Verwijder" to ("Remove" to "Quitar"),
+    "Zeker? Verwijder" to ("Sure? Remove" to "¿Seguro? Quitar"),
+    "Je bent uit deze party verwijderd" to ("You were removed from this party" to "Te han quitado de esta fiesta"),
+    "Rustig aan met chatten 🙂" to ("Slow down with chatting 🙂" to "Más despacio con el chat 🙂"),
+    "Even wachten en dan opnieuw proberen" to ("Wait a moment and try again" to "Espera un momento e inténtalo de nuevo"),
+    "Te vaak een foute code. Probeer het over 10 minuten opnieuw." to ("Too many wrong codes. Try again in 10 minutes." to "Demasiados códigos incorrectos. Inténtalo de nuevo en 10 minutos."),
+    "Even te druk. Probeer het over een paar minuten opnieuw." to ("Too busy right now. Try again in a few minutes." to "Demasiado ocupado. Inténtalo de nuevo en unos minutos."),
     "Je add-ons hebben geen lijsten met films of series. Voeg Cinemeta toe in Stremio (of via Profiel → Add-ons beheren) en probeer opnieuw." to ("Your add-ons have no movie or series lists. Add Cinemeta in Stremio (or via Profile → Manage add-ons) and try again." to "Tus complementos no tienen listas de películas o series. Añade Cinemeta en Stremio (o en Perfil → Gestionar complementos) e inténtalo de nuevo."),
     "Kies ondertitels" to ("Choose subtitles" to "Elegir subtítulos"),
     "Profiel" to ("Profile" to "Perfil"),

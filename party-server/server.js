@@ -37,6 +37,17 @@ setInterval(() => {
 
 const ACTIONS = new Set(['play', 'pause', 'seek', 'sync', 'join']);
 
+/** Per verbinding: hoe vaak mag iets (bijv. max 5 chats per 10 s). Geeft false als het te vaak is. */
+const allowed = (ws, key, max, windowMs) => {
+    ws.limits = ws.limits || {};
+    const t = now();
+    const list = (ws.limits[key] || []).filter((x) => t - x < windowMs);
+    if (list.length >= max) { ws.limits[key] = list; return false; }
+    list.push(t);
+    ws.limits[key] = list;
+    return true;
+};
+
 const now = () => Date.now();
 
 const makeCode = () => {
@@ -101,6 +112,11 @@ const leave = (ws) => {
 };
 
 const join = (ws, room, name, cid) => {
+    // Door de host verwijderd: niet meer terug in deze party (zelfde app of zelfde internetadres)
+    if ((cid && room.banned.has('cid:' + cid)) || room.banned.has('ip:' + ws.ip)) {
+        send(ws, { type: 'error', text: 'Je bent uit deze party verwijderd' });
+        return;
+    }
     // Zelfde app die na een storing opnieuw verbindt (zelfde cid): de oude, dode verbinding meteen opruimen
     // en de rol (host) overnemen. Eerst bleef de oude ~1 minuut hangen: dubbel in de lijst, en de echte host
     // kon in "Alleen ik"-stand niet meer bedienen.
@@ -142,6 +158,7 @@ const handle = (ws, msg) => {
     const member = ws.member;
     switch (msg.type) {
         case 'create': {
+            if (!allowed(ws, 'enter', 6, 60_000)) { send(ws, { type: 'error', text: 'Even wachten en dan opnieuw proberen' }); return; } // steeds in/uit = iedereen "doet mee"-meldingen
             const st = strikeFor(ws.ip);
             if (++st.creates > MAX_CREATES || rooms.size >= MAX_ROOMS) {
                 send(ws, { type: 'error', text: 'Even te druk. Probeer het over een paar minuten opnieuw.' });
@@ -171,13 +188,14 @@ const handle = (ws, msg) => {
                 }
                 code = own;
             }
-            const newRoom = { code, members: new Map(), hostId: null, hostOnly: false, path: null, playback: null };
+            const newRoom = { code, members: new Map(), hostId: null, hostOnly: false, path: null, playback: null, banned: new Set() };
             rooms.set(code, newRoom);
             join(ws, newRoom, msg.name, msg.cid);
             break;
         }
         case 'join': {
-            const code = String(msg.code || '').trim().toUpperCase();
+            if (!allowed(ws, 'enter', 6, 60_000)) { send(ws, { type: 'error', text: 'Even wachten en dan opnieuw proberen' }); return; }
+            const code = String(msg.code || '').trim().toUpperCase().slice(0, 20);
             const bare = code.replace(/[^A-Z0-9]/g, '');
             const target = rooms.get(code) || rooms.get(bare) || rooms.get('MLK-' + bare) ||
                 (bare.startsWith('MLK') ? rooms.get('MLK-' + bare.slice(3)) : undefined);
@@ -203,6 +221,7 @@ const handle = (ws, msg) => {
             if (!room || typeof msg.path !== 'string' || msg.path.length > 4000) return;
             if (!canControl(room, member)) return;
             if (room.path === msg.path) return;
+            if (!allowed(ws, 'nav', 3, 2_000)) return; // niet iedereen steeds naar een ander scherm sturen
             room.path = msg.path;
             // Nieuwe pagina of andere video = oude afspeelstatus vervalt
             room.playback = null;
@@ -229,12 +248,30 @@ const handle = (ws, msg) => {
             break;
         case 'hostOnly':
             if (!room || member.id !== room.hostId) return;
+            if (!allowed(ws, 'hostOnly', 4, 10_000)) return;
             room.hostOnly = !!msg.value;
             broadcast(room, { type: 'members', members: memberList(room), hostOnly: room.hostOnly });
             broadcast(room, { type: 'notice', text: room.hostOnly ? 'Alleen de host bedient nu' : 'Iedereen mag weer bedienen' });
             break;
+        case 'kick': {
+            // Alleen de host kan iemand verwijderen; die kan daarna niet meer terug in deze party
+            if (!room || member.id !== room.hostId) return;
+            const target = room.members.get(String(msg.id || ''));
+            if (!target || target.id === member.id) return;
+            if (target.cid) room.banned.add('cid:' + target.cid);
+            if (target.ws.ip && target.ws.ip !== ws.ip) room.banned.add('ip:' + target.ws.ip); // niet de host zelf buitensluiten
+            send(target.ws, { type: 'error', text: 'Je bent uit deze party verwijderd' });
+            leave(target.ws);
+            send(target.ws, { type: 'left' });
+            broadcast(room, { type: 'notice', text: `${target.name} is verwijderd` });
+            break;
+        }
         case 'chat':
             if (!room) return;
+            if (!allowed(ws, 'chat', 5, 10_000)) {
+                send(ws, { type: 'notice', text: 'Rustig aan met chatten 🙂' });
+                return;
+            }
             broadcast(room, { type: 'chat', by: member.name, text: String(msg.text || '').slice(0, 300) });
             break;
         case 'ping':
@@ -279,7 +316,9 @@ wss.on('connection', (ws, req) => {
         ws.tokens -= 1;
         let msg;
         try { msg = JSON.parse(data); } catch { return; }
-        if (msg && typeof msg.type === 'string') handle(ws, msg);
+        if (!msg || typeof msg.type !== 'string') return;
+        // Eén raar bericht mag nooit de hele server (en alle parties) laten crashen
+        try { handle(ws, msg); } catch (e) { console.error('Fout bij bericht', msg.type, e && e.message); }
     });
     ws.on('close', () => {
         leave(ws);
@@ -296,6 +335,9 @@ setInterval(() => {
         ws.ping();
     }
 }, 30000);
+
+// Laatste vangnet: server blijft draaien bij een onverwachte fout
+process.on('uncaughtException', (e) => console.error('Onverwachte fout:', e && e.message));
 
 if (require.main === module) {
     server.listen(PORT, () => console.log(`Party server op poort ${PORT}`));

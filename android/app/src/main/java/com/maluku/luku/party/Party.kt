@@ -114,6 +114,9 @@ class Party {
 
     fun changeHostOnly(v: Boolean) = send(JSONObject().put("type", "hostOnly").put("value", v))
 
+    /** Host: iemand uit de party zetten (kan daarna niet meer terug in deze party). */
+    fun kick(memberId: String) = send(JSONObject().put("type", "kick").put("id", memberId))
+
     fun sendChat(text: String) {
         if (text.isBlank()) return
         send(JSONObject().put("type", "chat").put("text", text))
@@ -229,7 +232,8 @@ class Party {
                     runCatching { w?.close(1000, "retry") }
                 }
             }
-            "left" -> { code = null; members.clear() }
+            // Weg uit de party (zelf, of door de host verwijderd): niet automatisch opnieuw meedoen
+            "left" -> { wantRoom = false; code = null; members.clear(); playback = null; lastPlaceKey = null }
             "nav" -> {
                 val p = decode(msg.optString("path")) ?: return
                 playback = null

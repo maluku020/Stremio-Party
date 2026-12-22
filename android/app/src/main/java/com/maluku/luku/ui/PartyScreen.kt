@@ -102,8 +102,18 @@ fun PartyScreen(nav: Nav) {
             item { SectionTitle("In de party (${party.members.size})") }
             items(party.members.size) { i ->
                 val m = party.members[i]
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((if (m.host) "👑 " else "👤 ") + m.name + (if (m.id == party.myId) " (jij)" else ""), color = Z.text, fontSize = 16.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        (if (m.host) "👑 " else "👤 ") + m.name + (if (m.id == party.myId) " (jij)" else ""),
+                        color = Z.text, fontSize = 16.sp, modifier = Modifier.weight(1f),
+                    )
+                    // Host kan iemand die stoort uit de party zetten
+                    if (party.amHost && m.id != party.myId) {
+                        var sure by remember(m.id) { mutableStateOf(false) }
+                        Chip(if (sure) "Zeker? Verwijder" else "Verwijder", sure) {
+                            if (sure) party.kick(m.id) else sure = true
+                        }
+                    }
                 }
             }
             if (party.amHost) item {

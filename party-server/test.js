@@ -116,18 +116,62 @@ const last = (ws, type) => [...ws.inbox].reverse().find((m) => m.type === type);
     assert.ok(got <= 45, `spam afgeremd (kreeg ${got})`);
     assert.ok(closed, 'spammer eruit gegooid');
 
-    // Codes raden: na 15 foute codes wordt het geblokkeerd, ook voor een bestaande code
-    const guesser = await client(port);
-    for (let i = 0; i < 15; i++) sendMsg(guesser, { type: 'join', code: 'MLK-ZZZ' + (i % 10), name: 'Rader' });
-    await wait(200);
-    guesser.inbox = [];
-    sendMsg(guesser, { type: 'join', code: codeS, name: 'Rader' });
+    // Host verwijdert iemand: die is eruit en kan niet terug (zelfde app)
+    const host3 = await client(port);
+    sendMsg(host3, { type: 'create', name: 'Host3', cid: 'cid-host3-1234' });
     await wait(100);
-    assert.match(last(guesser, 'error').text, /Te vaak/, 'raden geblokkeerd');
+    const code3 = last(host3, 'joined').state.code;
+    const pest = await client(port);
+    sendMsg(pest, { type: 'join', code: code3, name: 'Pestkop', cid: 'cid-pest-12345' });
+    await wait(100);
+    const pestId = last(pest, 'joined').you;
+    sendMsg(host3, { type: 'kick', id: pestId });
+    await wait(100);
+    assert.equal(last(host3, 'members').members.length, 1, 'pestkop is weg');
+    const pest2 = await client(port);
+    sendMsg(pest2, { type: 'join', code: code3, name: 'Pestkop', cid: 'cid-pest-12345' });
+    await wait(100);
+    assert.match(last(pest2, 'error').text, /verwijderd/, 'kan niet terug');
+    // Niet-host kan niemand verwijderen
+    const other = await client(port);
+    sendMsg(other, { type: 'join', code: code3, name: 'Ander', cid: 'cid-ander-12345' });
+    await wait(100);
+    sendMsg(other, { type: 'kick', id: last(host3, 'members').members.find((m) => m.host).id });
+    await wait(100);
+    assert.equal(last(other, 'members') ? last(other, 'members').members.length : last(other, 'joined').state.members.length, 2, 'gast kan host niet verwijderen');
+
+    // Chat-spam binnen de grens: max 5 per 10 s komen aan
+    other.inbox = [];
+    for (let i = 0; i < 12; i++) sendMsg(host3, { type: 'chat', text: 'hoi ' + i });
+    await wait(200);
+    assert.equal(other.inbox.filter((m) => m.type === 'chat').length, 5, 'chat afgeremd tot 5');
+
+    // Raar bericht laat de server niet crashen
+    sendMsg(host3, { type: 'kick', id: { gek: [1, 2, 3] } });
+    sendMsg(host3, { type: 'nav', path: 12345 });
+    await wait(50);
+    const alive = await client(port);
+    sendMsg(alive, { type: 'ping', t: 1 });
+    await wait(50);
+    assert.ok(last(alive, 'pong'), 'server leeft nog');
 
     // Onbekende actie wordt niet doorgestuurd zoals hij binnenkwam
     sendMsg(victim, { type: 'playback', paused: false, time: 1, action: 'x'.repeat(1000) });
     await wait(50);
+
+    // Codes raden: na 15 foute codes wordt het geblokkeerd, ook voor een bestaande code
+    // (per verbinding mag je maar 6x per minuut proberen, dus de rader opent steeds een nieuwe verbinding)
+    for (let c = 0; c < 3; c++) {
+        const g2 = await client(port);
+        for (let i = 0; i < 5; i++) sendMsg(g2, { type: 'join', code: 'MLK-ZZZ' + i, name: 'Rader' });
+        await wait(100);
+        g2.close();
+    }
+    const guesser = await client(port);
+    await wait(50);
+    sendMsg(guesser, { type: 'join', code: codeS, name: 'Rader' });
+    await wait(100);
+    assert.match(last(guesser, 'error').text, /Te vaak/, 'raden geblokkeerd');
 
     console.log('Alle server-tests geslaagd ✅');
     process.exit(0);
