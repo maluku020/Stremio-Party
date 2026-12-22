@@ -76,6 +76,8 @@ private fun whole(s: String, l: String): String? {
 private fun p(re: String, en: String, es: String) = Triple(Regex(re), en, es)
 
 private val PATTERNS = listOf(
+    p("""(.*) is eruit gezet""", "$1 was kicked", "$1 fue echado"),
+    p("""(.*) is verbannen""", "$1 was banned", "$1 fue baneado"),
     p("""Vrij op dit apparaat: (.*)\. Films worden tijdelijk opgeslagen en na het kijken weer verwijderd\.""",
         "Free on this device: $1. Movies are stored temporarily and deleted after watching.",
         "Libre en este dispositivo: $1. Las películas se guardan temporalmente y se borran después de verlas."),
@@ -148,9 +150,10 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
         ("Space = pause · ←/→ = 10 s · ↑/↓ = volume · F = full screen · M = sound · Esc = back" to "Espacio = pausa · ←/→ = 10 s · ↑/↓ = volumen · F = pantalla completa · M = sonido · Esc = atrás"),
     // Nuvio-look
     "Verwijder" to ("Remove" to "Quitar"),
-    "Zeker? Verwijder" to ("Sure? Remove" to "¿Seguro? Quitar"),
-    "Je bent uit deze party verwijderd" to ("You were removed from this party" to "Te han quitado de esta fiesta"),
-    "Rustig aan met chatten 🙂" to ("Slow down with chatting 🙂" to "Más despacio con el chat 🙂"),
+    "Eruit" to ("Kick" to "Echar"),
+    "Ban" to ("Ban" to "Banear"),
+    "Je bent uit deze party gezet" to ("You were kicked from this party" to "Te han echado de esta fiesta"),
+    "Je bent uit deze party verbannen" to ("You were banned from this party" to "Te han baneado de esta fiesta"),
     "Even wachten en dan opnieuw proberen" to ("Wait a moment and try again" to "Espera un momento e inténtalo de nuevo"),
     "Te vaak een foute code. Probeer het over 10 minuten opnieuw." to ("Too many wrong codes. Try again in 10 minutes." to "Demasiados códigos incorrectos. Inténtalo de nuevo en 10 minutos."),
     "Even te druk. Probeer het over een paar minuten opnieuw." to ("Too busy right now. Try again in a few minutes." to "Demasiado ocupado. Inténtalo de nuevo en unos minutos."),

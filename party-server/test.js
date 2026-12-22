@@ -125,13 +125,26 @@ const last = (ws, type) => [...ws.inbox].reverse().find((m) => m.type === type);
     sendMsg(pest, { type: 'join', code: code3, name: 'Pestkop', cid: 'cid-pest-12345' });
     await wait(100);
     const pestId = last(pest, 'joined').you;
-    sendMsg(host3, { type: 'kick', id: pestId });
+    sendMsg(host3, { type: 'kick', id: pestId, ban: true });
     await wait(100);
     assert.equal(last(host3, 'members').members.length, 1, 'pestkop is weg');
     const pest2 = await client(port);
     sendMsg(pest2, { type: 'join', code: code3, name: 'Pestkop', cid: 'cid-pest-12345' });
     await wait(100);
-    assert.match(last(pest2, 'error').text, /verwijderd/, 'kan niet terug');
+    assert.match(last(pest2, 'error').text, /verbannen/, 'kan niet terug na ban');
+
+    // Alleen eruit zetten (geen ban): mag wel terugkomen
+    const kid = await client(port);
+    sendMsg(kid, { type: 'join', code: code3, name: 'Kid', cid: 'cid-kid-1234567' });
+    await wait(100);
+    sendMsg(host3, { type: 'kick', id: last(kid, 'joined').you });
+    await wait(100);
+    const kid2 = await client(port);
+    sendMsg(kid2, { type: 'join', code: code3, name: 'Kid', cid: 'cid-kid-1234567' });
+    await wait(100);
+    assert.ok(last(kid2, 'joined'), 'mag terug na eruit zetten');
+    kid2.close();
+    await wait(100);
     // Niet-host kan niemand verwijderen
     const other = await client(port);
     sendMsg(other, { type: 'join', code: code3, name: 'Ander', cid: 'cid-ander-12345' });

@@ -109,9 +109,16 @@ fun PartyScreen(nav: Nav) {
                     )
                     // Host kan iemand die stoort uit de party zetten
                     if (party.amHost && m.id != party.myId) {
-                        var sure by remember(m.id) { mutableStateOf(false) }
-                        Chip(if (sure) "Zeker? Verwijder" else "Verwijder", sure) {
-                            if (sure) party.kick(m.id) else sure = true
+                        // Eerst "Verwijder", dan kiezen: Eruit (mag terug) of Ban (nooit meer terug)
+                        var choose by remember(m.id) { mutableStateOf(false) }
+                        if (!choose) {
+                            Chip("Verwijder", false) { choose = true }
+                        } else {
+                            Chip("Eruit", false) { party.kick(m.id, ban = false) }
+                            Spacer(Modifier.width(6.dp))
+                            Chip("Ban", true) { party.kick(m.id, ban = true) }
+                            Spacer(Modifier.width(6.dp))
+                            Chip("✕", false) { choose = false }
                         }
                     }
                 }

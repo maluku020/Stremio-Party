@@ -114,7 +114,7 @@ const leave = (ws) => {
 const join = (ws, room, name, cid) => {
     // Door de host verwijderd: niet meer terug in deze party (zelfde app of zelfde internetadres)
     if ((cid && room.banned.has('cid:' + cid)) || room.banned.has('ip:' + ws.ip)) {
-        send(ws, { type: 'error', text: 'Je bent uit deze party verwijderd' });
+        send(ws, { type: 'error', text: 'Je bent uit deze party verbannen' });
         return;
     }
     // Zelfde app die na een storing opnieuw verbindt (zelfde cid): de oude, dode verbinding meteen opruimen
@@ -258,18 +258,22 @@ const handle = (ws, msg) => {
             if (!room || member.id !== room.hostId) return;
             const target = room.members.get(String(msg.id || ''));
             if (!target || target.id === member.id) return;
-            if (target.cid) room.banned.add('cid:' + target.cid);
-            if (target.ws.ip && target.ws.ip !== ws.ip) room.banned.add('ip:' + target.ws.ip); // niet de host zelf buitensluiten
-            send(target.ws, { type: 'error', text: 'Je bent uit deze party verwijderd' });
+            // ban = nooit meer terug in deze party; anders alleen eruit (mag later met de code terugkomen)
+            const ban = msg.ban === true;
+            if (ban) {
+                if (target.cid) room.banned.add('cid:' + target.cid);
+                if (target.ws.ip && target.ws.ip !== ws.ip) room.banned.add('ip:' + target.ws.ip); // niet de host zelf buitensluiten
+            }
+            send(target.ws, { type: 'error', text: ban ? 'Je bent uit deze party verbannen' : 'Je bent uit deze party gezet' });
             leave(target.ws);
             send(target.ws, { type: 'left' });
-            broadcast(room, { type: 'notice', text: `${target.name} is verwijderd` });
+            broadcast(room, { type: 'notice', text: ban ? `${target.name} is verbannen` : `${target.name} is eruit gezet` });
             break;
         }
         case 'chat':
             if (!room) return;
             if (!allowed(ws, 'chat', 5, 10_000)) {
-                send(ws, { type: 'notice', text: 'Rustig aan met chatten 🙂' });
+                send(ws, { type: 'notice', text: 'Relax nigga' });
                 return;
             }
             broadcast(room, { type: 'chat', by: member.name, text: String(msg.text || '').slice(0, 300) });
