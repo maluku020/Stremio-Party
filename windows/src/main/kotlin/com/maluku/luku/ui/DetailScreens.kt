@@ -608,7 +608,7 @@ fun FastestButton(list: List<StreamItem>, onRace: ((List<StreamItem>) -> Unit)? 
     val info = listOfNotNull(best.seeders?.let { "👤 $it" }, best.quality.ifBlank { null }, best.sizeText).joinToString(" · ")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         if (onRace != null && ranked.size >= 2) {
-            val top = ranked.take(3)
+            val top = ranked.distinctBy { it.infoHash?.lowercase() ?: it.url }.take(3) // 3 verschillende torrents (zelfde torrent van 2 add-ons telt één keer)
             LukuButton("🏁  Race: ${top.size} beste bronnen tegelijk, snelste wint", modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)) { onRace(top) }
         }
         val single = onRace == null || ranked.size < 2

@@ -117,38 +117,48 @@ class TorrentEngine {
         val gen = generation
         val s = session()
         aborted.clear()
+        // Gedeeld tussen threads: met een slot, anders zag de race een klaar bron soms niet (of bleef een verliezer doorladen)
+        val lock = Any()
         val streams = arrayOfNulls<TorrentStream>(cands.size)
         val failed = BooleanArray(cands.size)
         val threads = cands.mapIndexed { i, c ->
+            // Zelfde torrent twee keer in de race (bijv. van twee add-ons)? Maar één keer starten:
+            // anders haalde het opruimen van de "verliezer" ook de winnaar weg.
+            if (cands.subList(0, i).any { it.first.equals(c.first, ignoreCase = true) }) {
+                failed[i] = true
+                return@mapIndexed null
+            }
             Thread {
                 try {
                     val st = prepare(s, c.first, c.second, c.third, File(dir, c.first).apply { mkdirs() }, {}, i == 0, gen)
-                    if (c.first in aborted) dropStream(s, st, c.first) else streams[i] = st
+                    val drop = synchronized(lock) { if (c.first in aborted) true else { streams[i] = st; false } }
+                    if (drop) dropStream(s, st, c.first)
                 } catch (e: Exception) {
-                    failed[i] = true
+                    synchronized(lock) { failed[i] = true }
                 }
             }.apply { start() }
-        }
+        }.filterNotNull()
         var winner = -1
         var waited = 0
         while (winner < 0) {
             for (i in cands.indices) {
-                val st = streams[i] ?: continue
+                val st = synchronized(lock) { streams[i] } ?: continue
                 if (st.startReady()) { winner = i; break }
             }
             if (winner >= 0) break
             if (gen != generation) {
                 // Weggegaan uit de speler tijdens de race: alles stoppen
-                cands.forEachIndexed { i, c -> aborted += c.first; streams[i]?.let { dropStream(s, it, c.first) } }
+                cands.forEachIndexed { i, c -> synchronized(lock) { aborted += c.first; streams[i] }?.let { dropStream(s, it, c.first) } }
                 throw IOException("Gestopt")
             }
-            if (failed.all { it }) throw IOException("Geen van de bronnen kwam op gang. Probeer een andere bron.")
+            if (synchronized(lock) { failed.all { it } }) throw IOException("Geen van de bronnen kwam op gang. Probeer een andere bron.")
             if (waited > 120_000) throw IOException("Na 2 minuten had geen enkele bron het begin van de film binnen.")
             status("🏁 Race: " + cands.indices.joinToString(" · ") { i ->
+                val (f, st) = synchronized(lock) { failed[i] to streams[i] }
                 when {
-                    failed[i] -> "${i + 1}: ✗"
-                    streams[i] == null -> "${i + 1}: zoeken…"
-                    else -> "${i + 1}: " + streams[i]!!.shortStats()
+                    f -> "${i + 1}: ✗"
+                    st == null -> "${i + 1}: zoeken…"
+                    else -> "${i + 1}: " + st.shortStats()
                 }
             })
             Thread.sleep(250)
@@ -156,13 +166,12 @@ class TorrentEngine {
         }
         // Verliezers stoppen en opruimen
         for (i in cands.indices) {
-            if (i == winner) continue
-            aborted += cands[i].first
-            streams[i]?.let { dropStream(s, it, cands[i].first) }
+            if (i == winner || cands[i].first.equals(cands[winner].first, ignoreCase = true)) continue
+            synchronized(lock) { aborted += cands[i].first; streams[i] }?.let { dropStream(s, it, cands[i].first) }
         }
         threads.forEach { runCatching { it.join(50) } }
         status("🏁 Bron ${winner + 1} won!")
-        val win = streams[winner]!!
+        val win = synchronized(lock) { streams[winner] }!!
         current = win
         winner to win
     }
