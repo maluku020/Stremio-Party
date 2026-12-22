@@ -200,11 +200,6 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     val lastSeek = remember { longArrayOf(0L, 0L) }
     fun nowPos(): Long = if (System.currentTimeMillis() - lastSeek[0] < 1500) lastSeek[1] else vlc.position()
 
-    /** 10 s (of [delta]) verder of terug vanaf de echte plek. */
-    fun skip(delta: Long) {
-        seek(nowPos() + delta)
-    }
-
     fun seek(ms: Long) {
         val d = vlc.duration()
         val t = (if (d > 0) ms.coerceAtMost(d - 1000) else ms).coerceAtLeast(0)
@@ -214,6 +209,11 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         position = t
         sendOwn("seek", vlc.isPaused(), t)
         poke()
+    }
+
+    /** 10 s (of [delta]) verder of terug vanaf de echte plek. */
+    fun skip(delta: Long) {
+        seek(nowPos() + delta)
     }
 
     // Voortgang bijhouden (voor Verder kijken)
