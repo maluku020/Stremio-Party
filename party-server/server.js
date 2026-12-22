@@ -73,21 +73,39 @@ const leave = (ws) => {
     broadcast(room, { type: 'notice', text: `${member.name} heeft de party verlaten` });
 };
 
-const join = (ws, room, name) => {
+const join = (ws, room, name, cid) => {
+    // Zelfde app die na een storing opnieuw verbindt (zelfde cid): de oude, dode verbinding meteen opruimen
+    // en de rol (host) overnemen. Eerst bleef de oude ~1 minuut hangen: dubbel in de lijst, en de echte host
+    // kon in "Alleen ik"-stand niet meer bedienen.
+    let wasHost = false;
+    let rejoin = false;
+    const clientId = typeof cid === 'string' && cid.length >= 8 && cid.length <= 64 ? cid : null;
+    if (clientId) {
+        for (const m of [...room.members.values()]) {
+            if (m.cid === clientId && m.ws !== ws) {
+                if (room.hostId === m.id) wasHost = true;
+                room.members.delete(m.id);
+                m.ws.room = null;
+                m.ws.member = null;
+                try { m.ws.terminate(); } catch { /* al dicht */ }
+                rejoin = true;
+            }
+        }
+    }
     if (room.members.size >= MAX_MEMBERS) {
         send(ws, { type: 'error', text: 'Deze party is vol' });
         return;
     }
     leave(ws);
-    const member = { id: ws.id, name: cleanName(name), ws };
+    const member = { id: ws.id, name: cleanName(name), ws, cid: clientId };
     clearTimeout(room.emptyTimer);
     room.members.set(member.id, member);
-    if (!room.hostId || !room.members.has(room.hostId)) room.hostId = member.id;
+    if (wasHost || !room.hostId || !room.members.has(room.hostId)) room.hostId = member.id;
     ws.member = member;
     ws.room = room;
     send(ws, { type: 'joined', you: member.id, state: roomState(room) });
     broadcast(room, { type: 'members', members: memberList(room), hostOnly: room.hostOnly }, ws);
-    broadcast(room, { type: 'notice', text: `${member.name} doet mee` }, ws);
+    if (!rejoin) broadcast(room, { type: 'notice', text: `${member.name} doet mee` }, ws);
 };
 
 let nextId = 1;
@@ -119,7 +137,7 @@ const handle = (ws, msg) => {
             }
             const newRoom = { code, members: new Map(), hostId: null, hostOnly: false, path: null, playback: null };
             rooms.set(code, newRoom);
-            join(ws, newRoom, msg.name);
+            join(ws, newRoom, msg.name, msg.cid);
             break;
         }
         case 'join': {
@@ -131,7 +149,7 @@ const handle = (ws, msg) => {
                 send(ws, { type: 'error', text: 'Party niet gevonden. Klopt de code?' });
                 return;
             }
-            join(ws, target, msg.name);
+            join(ws, target, msg.name, msg.cid);
             break;
         }
         case 'leave':

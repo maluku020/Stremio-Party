@@ -75,6 +75,29 @@ const last = (ws, type) => [...ws.inbox].reverse().find((m) => m.type === type);
     await wait(50);
     assert.ok(last(e, 'error'));
 
+    // Host verbindt opnieuw na een storing (zelfde cid): geen dubbel lid, en blijft host
+    const h1 = await client(port);
+    sendMsg(h1, { type: 'create', name: 'Host', cid: 'cid-host-12345' });
+    await wait(100);
+    const code2 = last(h1, 'joined').state.code;
+    const g = await client(port);
+    sendMsg(g, { type: 'join', code: code2, name: 'Gast', cid: 'cid-gast-12345' });
+    await wait(50);
+    sendMsg(h1, { type: 'hostOnly', value: true });
+    await wait(50);
+    // Oude verbinding van de host blijft "hangen" (niet netjes gesloten); host verbindt opnieuw
+    const h2 = await client(port);
+    g.inbox = [];
+    sendMsg(h2, { type: 'join', code: code2, name: 'Host', cid: 'cid-host-12345' });
+    await wait(100);
+    const st2 = last(h2, 'joined').state;
+    assert.equal(st2.members.length, 2, 'geen dubbele host in de lijst');
+    assert.ok(st2.members.find((m) => m.name === 'Host').host, 'blijft host');
+    assert.equal(last(g, 'notice'), undefined, 'geen "doet mee"-melding bij opnieuw verbinden');
+    sendMsg(h2, { type: 'playback', paused: true, time: 50, action: 'pause' });
+    await wait(100);
+    assert.equal(last(g, 'playback').time, 50, 'host mag na opnieuw verbinden nog bedienen');
+
     console.log('Alle server-tests geslaagd ✅');
     process.exit(0);
 })().catch((err) => { console.error(err); process.exit(1); });

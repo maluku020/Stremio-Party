@@ -73,11 +73,14 @@ class Party {
     private var retry = 0
     private val queue = mutableListOf<JSONObject>()
 
+    /** Vaste "naamkaart" van deze app (zolang hij draait): bij opnieuw verbinden herkent de server ons. */
+    private val clientId: String = java.util.UUID.randomUUID().toString()
+
     fun create(myName: String, ownCode: String = "") {
         name = myName.ifBlank { "Gast" }
         wantRoom = true
         error = null
-        val msg = JSONObject().put("type", "create").put("name", name)
+        val msg = JSONObject().put("type", "create").put("name", name).put("cid", clientId)
         val own = ownCode.uppercase().filter { it.isLetterOrDigit() }
         if (own.isNotEmpty()) msg.put("code", own)
         send(msg)
@@ -92,7 +95,7 @@ class Party {
         val raw = joinCode.uppercase().filter { it.isLetterOrDigit() }
         val core = if (raw.length == 7 && raw.startsWith("MLK")) raw.drop(3) else raw
         pendingCode = core
-        send(JSONObject().put("type", "join").put("code", pendingCode).put("name", name))
+        send(JSONObject().put("type", "join").put("code", pendingCode).put("name", name).put("cid", clientId))
     }
 
     private var pendingCode: String? = null
@@ -168,7 +171,7 @@ class Party {
                 retry = 0
                 // Na herverbinden: terug in dezelfde party
                 val c = code
-                if (wantRoom && c != null) webSocket.send(JSONObject().put("type", "join").put("code", c).put("name", name).toString())
+                if (wantRoom && c != null) webSocket.send(JSONObject().put("type", "join").put("code", c).put("name", name).put("cid", clientId).toString())
                 val q = queue.toList()
                 queue.clear()
                 q.forEach { webSocket.send(it.toString()) }
