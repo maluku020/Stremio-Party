@@ -872,7 +872,9 @@ private fun SubsPanel(player: androidx.media3.exoplayer.ExoPlayer, tracks: Track
                 items(opts.size) { i ->
                     val t = opts[i]
                     val on = t.selected && !disabled
-                    OptionCard(t.format.label ?: "${langName(t.format.language)} ${i + 1}", null, on) {
+                    // Label is "Nederlands · Add-on": taal in de taal van de app tonen
+                    val src = t.format.label?.substringAfter(" · ", "")?.ifBlank { null }
+                    OptionCard(langName(t.format.language) + (src?.let { " · $it" } ?: " ${i + 1}"), null, on) {
                         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                             .setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index))

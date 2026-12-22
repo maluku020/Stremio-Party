@@ -411,12 +411,16 @@ fun SearchScreen(nav: Nav) {
     }
 
     var searchTick by remember { mutableIntStateOf(0) }
+    val handledTick = remember { intArrayOf(0) }
 
     // Zoeken terwijl je typt (na een korte pauze). Resultaten verschijnen per add-on zodra die antwoordt.
     LaunchedEffect(query, searchTick) {
         val q = query.trim()
         if (q.isEmpty()) { results = null; busy = false; return@LaunchedEffect }
-        delay(if (searchTick > 0) 100 else 600)
+        // Na Enter meteen zoeken; tijdens typen even wachten tot je klaar bent
+        val now = searchTick != handledTick[0]
+        handledTick[0] = searchTick
+        delay(if (now) 100 else 600)
         busy = true
         results = null
         val acc = ArrayList<MetaPreview>()
