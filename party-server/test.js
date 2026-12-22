@@ -172,6 +172,22 @@ const last = (ws, type) => [...ws.inbox].reverse().find((m) => m.type === type);
     sendMsg(victim, { type: 'playback', paused: false, time: 1, action: 'x'.repeat(1000) });
     await wait(50);
 
+    // Snel doorklikken: tussenstappen mogen wegvallen, maar de laatste plek komt altijd aan
+    {
+        const [n1, n2] = [await client(port), await client(port)];
+        sendMsg(n1, { type: 'create', name: 'Klikker' });
+        await wait(80);
+        const nc = last(n1, 'joined').state.code;
+        sendMsg(n2, { type: 'join', code: nc, name: 'Kijker' });
+        await wait(80);
+        for (const path of ['/a', '/b', '/c', '/d', '/player/film']) sendMsg(n1, { type: 'nav', path });
+        await wait(150);
+        assert.notEqual(last(n2, 'nav').path, '/player/film', 'meteen nog niet (limiet)');
+        await wait(2_100);
+        assert.equal(last(n2, 'nav').path, '/player/film', 'laatste plek komt alsnog aan');
+        n1.close(); n2.close();
+    }
+
     // Codes raden: na 15 foute codes wordt het geblokkeerd, ook voor een bestaande code
     // (per verbinding mag je maar 6x per minuut proberen, dus de rader opent steeds een nieuwe verbinding)
     for (let c = 0; c < 3; c++) {

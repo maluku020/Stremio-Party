@@ -236,10 +236,22 @@ const handle = (ws, msg) => {
             if (!room || typeof msg.path !== 'string' || msg.path.length > 4000) return;
             if (!canControl(room, member)) return;
             if (room.path === msg.path) return;
-            if (!allowed(ws, 'nav', 3, 2_000)) return; // niet iedereen steeds naar een ander scherm sturen
             room.path = msg.path;
             // Nieuwe pagina of andere video = oude afspeelstatus vervalt
             room.playback = null;
+            if (!allowed(ws, 'nav', 3, 2_000)) {
+                // Te snel geklikt: niet elke tussenstap doorsturen, maar wel de LAATSTE plek (na 2 s).
+                // Eerst viel hij gewoon weg, en dan begon de film bij de anderen soms niet.
+                room.navLater = { path: msg.path, by: member.name, from: ws };
+                if (!room.navTimer) room.navTimer = setTimeout(() => {
+                    room.navTimer = null;
+                    const n = room.navLater; room.navLater = null;
+                    if (!n || rooms.get(room.code) !== room || room.path !== n.path) return;
+                    broadcast(room, { type: 'nav', path: n.path, by: n.by }, n.from);
+                }, 2_000);
+                return;
+            }
+            room.navLater = null;
             broadcast(room, { type: 'nav', path: msg.path, by: member.name }, ws);
             break;
         }

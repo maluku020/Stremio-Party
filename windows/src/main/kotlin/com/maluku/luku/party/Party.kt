@@ -100,6 +100,7 @@ class Party {
 
     fun leave() {
         wantRoom = false
+        queue.clear() // niets van deze party meer naar een volgende party sturen
         runCatching { ws?.send(JSONObject().put("type", "leave").toString()) }
         code = null
         members.clear()
@@ -155,7 +156,10 @@ class Party {
         } else {
             // Tijd-berichten (pauze/spoelen/sync) niet bewaren: na herverbinden zijn ze oud en
             // trokken ze iedereen terug naar een eerdere plek. Het volgende verse bericht regelt het.
-            if (msg.optString("type") != "playback") queue.add(msg)
+            val type = msg.optString("type")
+            // Van bladeren alleen de laatste plek bewaren (anders kregen de anderen na herverbinden alle tussenstappen)
+            if (type == "nav" || type == "stateRequest") queue.removeAll { it.optString("type") == type }
+            if (type != "playback" && queue.size < 30) queue.add(msg)
             connect()
         }
     }
@@ -222,6 +226,7 @@ class Party {
                 error = msg.optString("text")
                 if (code == null) {
                     wantRoom = false
+                    queue.clear()
                     // Verbinding sluiten: de volgende poging maakt een verse verbinding (handig na een server-update)
                     val w = ws
                     ws = null
