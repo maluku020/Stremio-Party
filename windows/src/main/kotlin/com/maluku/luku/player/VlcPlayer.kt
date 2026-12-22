@@ -33,10 +33,19 @@ class VlcPlayer : MediaEngine {
     override val available: Boolean = runCatching { NativeDiscovery().discover() }.getOrDefault(false)
 
     private val factory: MediaPlayerFactory? =
-        if (available) runCatching { MediaPlayerFactory(
-            "--no-video-title-show", "--network-caching=3000", "--file-caching=3000",
-            "--file-logging", "--logfile=" + java.io.File(com.maluku.luku.data.AppDirs.logs, "vlc.log").absolutePath, "--log-verbose=1",
-        ) }.getOrNull() else null
+        if (available) runCatching {
+            val args = arrayListOf(
+                "--no-video-title-show", "--network-caching=3000", "--file-caching=3000",
+                "--file-logging", "--logfile=" + java.io.File(com.maluku.luku.data.AppDirs.logs, "vlc.log").absolutePath, "--log-verbose=1",
+            )
+            if (com.maluku.luku.data.AppDirs.isMac) {
+                // Mac: niet met de videochip (VideoToolbox) uitpakken. Die beeldjes (CVPN) kan VLC niet combineren met
+                // ondertitels ("blending RGBA to CVPN failed"), dus ondertitels in .mkv bleven onzichtbaar.
+                // Apple-chips pakken 1080p/4K makkelijk gewoon met de processor uit.
+                args += listOf("--codec=avcodec,all", "--avcodec-hw=none")
+            }
+            MediaPlayerFactory(*args.toTypedArray())
+        }.getOrNull() else null
     private val mp: EmbeddedMediaPlayer? = factory?.mediaPlayers()?.newEmbeddedMediaPlayer()
 
     override var frame by mutableStateOf<ImageBitmap?>(null); private set
