@@ -136,6 +136,9 @@ class Library(private val repo: StremioRepo) {
      * Voortgang opslaan. [posMs]/[durMs] in milliseconden.
      * Bij >90% gekeken: de film/aflevering telt als gezien en Verder kijken springt naar de volgende aflevering.
      */
+    /** Afleveringen/films die deze sessie al als "bekeken" geteld zijn. */
+    private val countedFinish = java.util.Collections.synchronizedSet(HashSet<String>())
+
     fun updateProgress(info: PlayInfo, posMs: Long, durMs: Long, watchedMs: Long, pushNow: Boolean) {
         if (durMs <= 0) return
         val o = getOrCreate(info.metaId, info.type, info.name, info.poster)
@@ -146,7 +149,8 @@ class Library(private val repo: StremioRepo) {
         state.put("overallTimeWatched", state.optLong("overallTimeWatched") + watchedMs)
         state.put("duration", durMs)
         if (finished) {
-            state.put("timesWatched", state.optInt("timesWatched") + 1)
+            // Maar één keer tellen: eerst kwam er tijdens de aftiteling elke 15 s een "keer bekeken" bij
+            if (countedFinish.add(info.metaId + "|" + info.videoId)) state.put("timesWatched", state.optInt("timesWatched") + 1)
             state.put("flaggedWatched", 1)
             val next = info.next
             if (next != null) {
