@@ -280,8 +280,9 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             saveProgress(true)
             player.removeListener(listener)
             runCatching { enhancer[0]?.release() }
-            player.release()
+            // Eerst de torrent dicht, zodat de speler niet blijft wachten op stukjes die nooit komen
             app.torrents.stop()
+            player.release()
         }
     }
 

@@ -29,6 +29,9 @@ class TorrentEngine(ctx: Context) {
     private var session: SessionManager? = null
     private var current: TorrentStream? = null
 
+    /** Telt op bij elke stop(): een start die nog bezig was als je wegging, weet dan dat hij moet ophouden. */
+    @Volatile private var generation = 0
+
     init {
         // Oude films van vorige keer opruimen: de Chromecast heeft weinig opslag
         dir.deleteRecursively()
@@ -88,7 +91,14 @@ class TorrentEngine(ctx: Context) {
         status: (String) -> Unit,
     ): TorrentStream = withContext(Dispatchers.IO) {
         stop()
-        val st = prepare(session(), infoHash, fileIdx, trackers, File(dir, infoHash).apply { mkdirs() }, status, true)
+        val gen = generation
+        val s = session()
+        val st = prepare(s, infoHash, fileIdx, trackers, File(dir, infoHash).apply { mkdirs() }, status, true, gen)
+        // Intussen weggegaan uit de speler? Dan niet alsnog op de achtergrond doorgaan met downloaden.
+        if (gen != generation) {
+            dropStream(s, st, infoHash)
+            throw IOException("Gestopt")
+        }
         current = st
         st
     }
@@ -106,6 +116,7 @@ class TorrentEngine(ctx: Context) {
         status: (String) -> Unit,
     ): Pair<Int, TorrentStream> = withContext(Dispatchers.IO) {
         stop()
+        val gen = generation
         val s = session()
         aborted.clear()
         val streams = arrayOfNulls<TorrentStream>(cands.size)
@@ -113,7 +124,7 @@ class TorrentEngine(ctx: Context) {
         val threads = cands.mapIndexed { i, c ->
             Thread {
                 try {
-                    val st = prepare(s, c.first, c.second, c.third, File(dir, c.first).apply { mkdirs() }, {}, i == 0)
+                    val st = prepare(s, c.first, c.second, c.third, File(dir, c.first).apply { mkdirs() }, {}, i == 0, gen)
                     if (c.first in aborted) dropStream(s, st, c.first) else streams[i] = st
                 } catch (e: Exception) {
                     failed[i] = true
@@ -128,6 +139,11 @@ class TorrentEngine(ctx: Context) {
                 if (st.startReady()) { winner = i; break }
             }
             if (winner >= 0) break
+            if (gen != generation) {
+                // Weggegaan uit de speler tijdens de race: alles stoppen
+                cands.forEachIndexed { i, c -> aborted += c.first; streams[i]?.let { dropStream(s, it, c.first) } }
+                throw IOException("Gestopt")
+            }
             if (failed.all { it }) throw IOException("Geen van de bronnen kwam op gang. Probeer een andere bron.")
             if (waited > 120_000) throw IOException("Na 2 minuten had geen enkele bron het begin van de film binnen.")
             status("🏁 Race: " + cands.indices.joinToString(" · ") { i ->
@@ -169,6 +185,7 @@ class TorrentEngine(ctx: Context) {
         saveDir: File,
         status: (String) -> Unit,
         recordMeta: Boolean,
+        gen: Int,
     ): TorrentStream {
         val dir = saveDir
         val magnet = buildString {
@@ -197,7 +214,7 @@ class TorrentEngine(ctx: Context) {
             if (handle == null || !handle.isValid) handle = s.find(Sha1Hash.parseHex(infoHash))
             val h = handle
             if (h != null && h.isValid && h.status().hasMetadata()) break
-            if (infoHash in aborted) {
+            if (infoHash in aborted || gen != generation) {
                 runCatching { if (h != null) s.remove(h) }
                 throw IOException("Race verloren")
             }
@@ -257,6 +274,7 @@ class TorrentEngine(ctx: Context) {
 
     @Synchronized
     fun stop() {
+        generation++
         val c = current ?: return
         current = null
         c.closed = true

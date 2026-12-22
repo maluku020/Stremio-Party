@@ -58,8 +58,10 @@ fun main(args: Array<String>) {
         val state = rememberWindowState(width = 1320.dp, height = 820.dp, position = WindowPosition(Alignment.Center))
         WindowCtl.state = state
         val close = {
-            runCatching { app.vlc.release() }
+            // Eerst de torrent dicht (dan wacht VLC niet meer op stukjes), daarna VLC
+            com.maluku.luku.player.StreamServer.stream = null
             runCatching { app.torrents.stop() }
+            runCatching { app.vlc.release() }
             exitApplication()
         }
         Window(
