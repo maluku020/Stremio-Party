@@ -11,14 +11,41 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const rooms = new Map(); // code -> room
 
+// ---- Bescherming tegen misbruik (vastlopen / spammen / codes raden) ----
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 2000;            // nooit meer parties tegelijk
+const MAX_CONN_PER_IP = Number(process.env.MAX_CONN_PER_IP) || 20;  // verbindingen per internetadres
+const MSG_PER_SEC = 15;                                              // berichten per seconde per verbinding…
+const MSG_BURST = 40;                                                // …met even een piek tot 40
+const MAX_FAILED_JOINS = 15;                                         // foute codes per adres per 10 minuten
+const MAX_CREATES = 10;                                              // nieuwe parties per adres per 10 minuten
+const WINDOW_MS = 10 * 60 * 1000;
+
+const connsByIp = new Map(); // ip -> aantal open verbindingen
+const strikes = new Map();   // ip -> { failedJoins, creates, since }
+
+const strikeFor = (ip) => {
+    let st = strikes.get(ip);
+    if (!st || now() - st.since > WINDOW_MS) {
+        st = { failedJoins: 0, creates: 0, since: now() };
+        strikes.set(ip, st);
+    }
+    return st;
+};
+setInterval(() => {
+    for (const [ip, st] of strikes) if (now() - st.since > WINDOW_MS) strikes.delete(ip);
+}, WINDOW_MS).unref();
+
+const ACTIONS = new Set(['play', 'pause', 'seek', 'sync', 'join']);
+
 const now = () => Date.now();
 
 const makeCode = () => {
-    let code;
-    do {
-        code = 'MLK-' + Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-    } while (rooms.has(code));
-    return code;
+    // Nooit eindeloos zoeken (eerst kon dit vastlopen als er heel veel parties waren)
+    for (let i = 0; i < 50; i++) {
+        const code = 'MLK-' + Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+        if (!rooms.has(code)) return code;
+    }
+    return null;
 };
 
 const cleanName = (name) => String(name || '').trim().slice(0, 24) || 'Gast';
@@ -115,7 +142,16 @@ const handle = (ws, msg) => {
     const member = ws.member;
     switch (msg.type) {
         case 'create': {
+            const st = strikeFor(ws.ip);
+            if (++st.creates > MAX_CREATES || rooms.size >= MAX_ROOMS) {
+                send(ws, { type: 'error', text: 'Even te druk. Probeer het over een paar minuten opnieuw.' });
+                return;
+            }
             let code = makeCode();
+            if (!code) {
+                send(ws, { type: 'error', text: 'Even te druk. Probeer het over een paar minuten opnieuw.' });
+                return;
+            }
             // Eigen code (bijv. "PAPA"): alleen letters en cijfers, 3 tot 12 tekens
             if (msg.code) {
                 const own = String(msg.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -145,7 +181,14 @@ const handle = (ws, msg) => {
             const bare = code.replace(/[^A-Z0-9]/g, '');
             const target = rooms.get(code) || rooms.get(bare) || rooms.get('MLK-' + bare) ||
                 (bare.startsWith('MLK') ? rooms.get('MLK-' + bare.slice(3)) : undefined);
+            const st = strikeFor(ws.ip);
+            if (st.failedJoins >= MAX_FAILED_JOINS) {
+                // Te vaak een foute code: waarschijnlijk iemand die codes probeert te raden
+                send(ws, { type: 'error', text: 'Te vaak een foute code. Probeer het over 10 minuten opnieuw.' });
+                return;
+            }
             if (!target) {
+                st.failedJoins++;
                 send(ws, { type: 'error', text: 'Party niet gevonden. Klopt de code?' });
                 return;
             }
@@ -177,7 +220,8 @@ const handle = (ws, msg) => {
             const time = Number(msg.time);
             if (!Number.isFinite(time) || time < 0) return;
             room.playback = { paused: !!msg.paused, time, updatedAt: now() };
-            broadcast(room, { type: 'playback', ...room.playback, action: msg.action || 'sync', by: msg.action === 'sync' ? null : member.name }, ws);
+            const action = ACTIONS.has(msg.action) ? msg.action : 'sync';
+            broadcast(room, { type: 'playback', ...room.playback, action, by: action === 'sync' ? null : member.name }, ws);
             break;
         }
         case 'stateRequest':
@@ -207,16 +251,41 @@ const server = http.createServer((req, res) => {
 // Max 64 KB per bericht (standaard 100 MB: één groot bericht kon de gratis server laten vastlopen)
 const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+    // Render zit ervoor als tussenstation: het echte adres staat in x-forwarded-for
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    ws.ip = fwd || req.socket.remoteAddress || '?';
+    const open = (connsByIp.get(ws.ip) || 0) + 1;
+    if (open > MAX_CONN_PER_IP) {
+        ws.close(1008, 'Te veel verbindingen');
+        return;
+    }
+    connsByIp.set(ws.ip, open);
     ws.id = String(nextId++);
     ws.isAlive = true;
+    ws.tokens = MSG_BURST;
+    ws.refill = now();
+    ws.dropped = 0;
     ws.on('pong', () => { ws.isAlive = true; });
     ws.on('message', (data) => {
+        // Maximaal ~15 berichten per seconde; wie blijft spammen wordt eruit gegooid
+        const t = now();
+        ws.tokens = Math.min(MSG_BURST, ws.tokens + ((t - ws.refill) / 1000) * MSG_PER_SEC);
+        ws.refill = t;
+        if (ws.tokens < 1) {
+            if (++ws.dropped > 200) ws.terminate();
+            return;
+        }
+        ws.tokens -= 1;
         let msg;
         try { msg = JSON.parse(data); } catch { return; }
         if (msg && typeof msg.type === 'string') handle(ws, msg);
     });
-    ws.on('close', () => leave(ws));
+    ws.on('close', () => {
+        leave(ws);
+        const left = (connsByIp.get(ws.ip) || 1) - 1;
+        if (left <= 0) connsByIp.delete(ws.ip); else connsByIp.set(ws.ip, left);
+    });
 });
 
 // Dode verbindingen opruimen
