@@ -138,6 +138,17 @@ class StremioRepo(private val prefs: Prefs) {
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parsePreview) }
     }
 
+    /** Zoeken bij alle add-ons; elke add-on geeft zijn resultaten door zodra hij antwoordt (niet wachten op de traagste). */
+    suspend fun searchProgressive(query: String, onChunk: (List<MetaPreview>) -> Unit) = coroutineScope {
+        searchCatalogs().map { c ->
+            async {
+                val r = withTimeoutOrNull(15_000) { runCatching { catalog(c, query) }.getOrNull() } ?: emptyList()
+                if (r.isNotEmpty()) onChunk(r)
+            }
+        }.awaitAll()
+        Unit
+    }
+
     suspend fun search(query: String): List<MetaPreview> = coroutineScope {
         searchCatalogs().map { c ->
             async { withTimeoutOrNull(15_000) { runCatching { catalog(c, query) }.getOrNull() } ?: emptyList() }

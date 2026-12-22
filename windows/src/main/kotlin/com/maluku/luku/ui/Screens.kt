@@ -368,6 +368,13 @@ fun CatalogRow(nav: Nav, c: CatalogDef) {
 
 // ======================= Zoeken + Ontdekken (Nuvio-stijl) =======================
 
+/** Zoekwoord dat het zoekscherm meteen moet gebruiken (bijv. na tikken op een acteur). */
+object PendingSearch {
+    private var q: String? = null
+    fun set(text: String) { q = text }
+    fun take(): String? = q.also { q = null }
+}
+
 @Composable
 fun posterColumns(): GridCells {
     val w = screenWidthDp()
@@ -378,7 +385,7 @@ fun posterColumns(): GridCells {
 fun SearchScreen(nav: Nav) {
     val app = App.instance
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(PendingSearch.take() ?: "") }
     var results by remember { mutableStateOf<List<MetaPreview>?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -402,21 +409,24 @@ fun SearchScreen(nav: Nav) {
         return mapOf((genreEx?.name ?: "genre") to g)
     }
 
-    fun run() {
-        val q = query.trim()
-        if (q.isEmpty()) { results = null; return }
-        busy = true
-        scope.launch {
-            val r = runCatching { app.stremio.search(q) }.getOrDefault(emptyList())
-            if (query.trim() == q) { results = r; busy = false }
-        }
-    }
+    var searchTick by remember { mutableIntStateOf(0) }
 
-    // Zoeken terwijl je typt (na een korte pauze)
-    LaunchedEffect(query) {
-        if (query.isBlank()) { results = null; busy = false; return@LaunchedEffect }
-        delay(600)
-        run()
+    // Zoeken terwijl je typt (na een korte pauze). Resultaten verschijnen per add-on zodra die antwoordt.
+    LaunchedEffect(query, searchTick) {
+        val q = query.trim()
+        if (q.isEmpty()) { results = null; busy = false; return@LaunchedEffect }
+        delay(if (searchTick > 0) 100 else 600)
+        busy = true
+        results = null
+        val acc = ArrayList<MetaPreview>()
+        runCatching {
+            app.stremio.searchProgressive(q) { chunk ->
+                acc += chunk
+                results = acc.distinctBy { it.id }
+            }
+        }
+        results = acc.distinctBy { it.id }
+        busy = false
     }
 
     LaunchedEffect(catalog, genre) {
@@ -481,9 +491,10 @@ fun SearchScreen(nav: Nav) {
                         cursorColor = Z.text,
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { run() }),
+                    keyboardActions = KeyboardActions(onSearch = { searchTick++ }),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text("Tip: je kunt ook op de naam van een acteur zoeken.", color = Z.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 6.dp))
             }
         }
         if (!searching) {
@@ -509,6 +520,7 @@ fun SearchScreen(nav: Nav) {
             else -> {
                 items(shown.size) { i -> val m = shown[i]; GridPoster(m) { nav.go(Screen.Detail(m.type, m.id)) } }
                 if (!searching && loadingMore) item(span = { GridItemSpan(maxLineSpan) }) { Text("Meer laden…", color = Z.dim, modifier = Modifier.padding(16.dp)) }
+                if (searching && busy) item(span = { GridItemSpan(maxLineSpan) }) { Text("Meer zoeken…", color = Z.dim, modifier = Modifier.padding(16.dp)) }
             }
         }
     }

@@ -193,7 +193,9 @@ private fun DetailContent(nav: Nav, m: Meta) {
             }
             // ---------- Jaar, IMDb, regie, beschrijving ----------
             item(key = "info") { InfoBlock(m, hp) }
-            if (m.cast.isNotEmpty()) item(key = "cast") { CastRow(m.cast, hp) }
+            if (m.cast.isNotEmpty()) item(key = "cast") {
+                CastRow(m.cast, hp) { name -> PendingSearch.set(name); nav.go(Screen.Search) }
+            }
             if (m.trailers.isNotEmpty()) item(key = "trailers") { TrailerRow(m, hp) }
             if (isSeries) {
                 item(key = "seasons") {
@@ -270,13 +272,14 @@ private fun InfoBlock(m: Meta, hp: Dp) {
 }
 
 @Composable
-private fun CastRow(cast: List<String>, hp: Dp) {
+private fun CastRow(cast: List<String>, hp: Dp, onPick: (String) -> Unit) {
     Column {
         Box(Modifier.padding(horizontal = hp)) { SectionTitle("Cast") }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = hp)) {
             items(cast.take(15).size) { i ->
                 val name = cast[i]
-                Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Tikken op een acteur = zoeken op zijn/haar naam
+                Column(Modifier.width(76.dp).tv(RoundedCornerShape(12.dp)) { onPick(name) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val initials = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
                     Box(Modifier.size(68.dp).background(Z.pill, CircleShape), contentAlignment = Alignment.Center) {
                         Text(initials, color = Z.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
