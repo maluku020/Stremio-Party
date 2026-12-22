@@ -111,12 +111,14 @@ class Library(ctx: Context, private val repo: StremioRepo) {
 
     private fun push(item: JSONObject) {
         val key = repo.authKey ?: return
+        // Nu een kopie maken: tijdens het versturen kan de speler het origineel alweer aanpassen (half/kapot bericht)
+        val copy = runCatching { synchronized(raw) { JSONObject(item.toString()) } }.getOrNull() ?: return
         scope.launch {
             runCatching {
                 val body = JSONObject()
                     .put("authKey", key)
                     .put("collection", "libraryItem")
-                    .put("changes", JSONArray().put(item))
+                    .put("changes", JSONArray().put(copy))
                 Net.postJson("${StremioRepo.API}/datastorePut", body)
             }
         }
@@ -127,9 +129,11 @@ class Library(ctx: Context, private val repo: StremioRepo) {
     fun toggleLibrary(info: MetaPreview) {
         val o = getOrCreate(info.id, info.type, info.name, info.poster)
         val inLib = !o.optBoolean("removed", false) && !o.optBoolean("temp", false)
-        o.put("removed", inLib)
-        o.put("temp", false)
-        touch(o)
+        synchronized(raw) {
+            o.put("removed", inLib)
+            o.put("temp", false)
+            touch(o)
+        }
         commit(o)
     }
 
@@ -143,30 +147,32 @@ class Library(ctx: Context, private val repo: StremioRepo) {
     fun updateProgress(info: PlayInfo, posMs: Long, durMs: Long, watchedMs: Long, pushNow: Boolean) {
         if (durMs <= 0) return
         val o = getOrCreate(info.metaId, info.type, info.name, info.poster)
-        val state = o.optJSONObject("state") ?: newState().also { o.put("state", it) }
-        val finished = posMs > durMs * 0.9
-        state.put("lastWatched", now())
-        state.put("timeWatched", state.optLong("timeWatched") + watchedMs)
-        state.put("overallTimeWatched", state.optLong("overallTimeWatched") + watchedMs)
-        state.put("duration", durMs)
-        if (finished) {
-            // Maar één keer tellen: eerst kwam er tijdens de aftiteling elke 15 s een "keer bekeken" bij
-            if (countedFinish.add(info.metaId + "|" + info.videoId)) state.put("timesWatched", state.optInt("timesWatched") + 1)
-            state.put("flaggedWatched", 1)
-            val next = info.next
-            if (next != null) {
-                state.put("video_id", next.first)
-                state.put("timeOffset", 1) // 1 ms: verschijnt in Verder kijken bij de volgende aflevering
-                state.put("duration", 0)
+        synchronized(raw) {
+            val state = o.optJSONObject("state") ?: newState().also { o.put("state", it) }
+            val finished = posMs > durMs * 0.9
+            state.put("lastWatched", now())
+            state.put("timeWatched", state.optLong("timeWatched") + watchedMs)
+            state.put("overallTimeWatched", state.optLong("overallTimeWatched") + watchedMs)
+            state.put("duration", durMs)
+            if (finished) {
+                // Maar één keer tellen: eerst kwam er tijdens de aftiteling elke 15 s een "keer bekeken" bij
+                if (countedFinish.add(info.metaId + "|" + info.videoId)) state.put("timesWatched", state.optInt("timesWatched") + 1)
+                state.put("flaggedWatched", 1)
+                val next = info.next
+                if (next != null) {
+                    state.put("video_id", next.first)
+                    state.put("timeOffset", 1) // 1 ms: verschijnt in Verder kijken bij de volgende aflevering
+                    state.put("duration", 0)
+                } else {
+                    state.put("video_id", info.videoId)
+                    state.put("timeOffset", 0)
+                }
             } else {
                 state.put("video_id", info.videoId)
-                state.put("timeOffset", 0)
+                state.put("timeOffset", posMs)
             }
-        } else {
-            state.put("video_id", info.videoId)
-            state.put("timeOffset", posMs)
+            touch(o)
         }
-        touch(o)
         commit(o, push = pushNow)
     }
 
@@ -231,9 +237,8 @@ class Library(ctx: Context, private val repo: StremioRepo) {
     }
 
     private fun save() {
-        val arr = JSONArray()
-        synchronized(raw) { raw.values.forEach { arr.put(it) } }
-        sp.edit().putString("items", arr.toString()).apply()
+        val text = synchronized(raw) { JSONArray().also { arr -> raw.values.forEach { arr.put(it) } }.toString() }
+        sp.edit().putString("items", text).apply()
     }
 
     private fun publish() {
