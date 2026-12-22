@@ -204,3 +204,11 @@ fun screenWidthDp(): Int {
     val density = androidx.compose.ui.platform.LocalDensity.current
     return with(density) { info.containerSize.width.toDp().value.toInt() }
 }
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun screenHeightDp(): Int {
+    val info = androidx.compose.ui.platform.LocalWindowInfo.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return with(density) { info.containerSize.height.toDp().value.toInt() }
+}

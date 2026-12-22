@@ -53,6 +53,8 @@ data class MetaPreview(
     val name: String,
     val poster: String?,
     val year: String?,
+    val background: String? = null,
+    val logo: String? = null,
 )
 
 data class Video(
@@ -62,6 +64,8 @@ data class Video(
     val episode: Int,
     val thumbnail: String?,
     val released: String? = null,
+    val description: String? = null,
+    val rating: String? = null,
 ) {
     val label: String get() = if (season > 0) "S${season}E$episode · $title" else title
 }
@@ -103,6 +107,13 @@ data class Meta(
     val cast: List<String>,
     val imdbRating: String?,
     val videos: List<Video>,
+    val country: String? = null,
+    val status: String? = null,
+    val director: List<String> = emptyList(),
+    val writer: List<String> = emptyList(),
+    val trailers: List<Pair<String, String>> = emptyList(), // (youtube-id, titel)
+    val released: String? = null,
+    val language: String? = null,
 ) {
     val seasons: List<Int> get() = videos.map { it.season }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
 }
@@ -220,6 +231,8 @@ fun parsePreview(o: JSONObject): MetaPreview? {
         name = o.optString("name", "?"),
         poster = o.str("poster"),
         year = o.str("releaseInfo") ?: o.str("year"),
+        background = o.str("background"),
+        logo = o.str("logo"),
     )
 }
 
@@ -236,6 +249,8 @@ fun parseMeta(o: JSONObject): Meta {
                 episode = v.optInt("episode", v.optInt("number", 0)),
                 thumbnail = v.str("thumbnail"),
                 released = v.str("released") ?: v.str("firstAired"),
+                description = v.str("overview") ?: v.str("description"),
+                rating = v.str("rating"),
             )
         }
     }
@@ -253,7 +268,44 @@ fun parseMeta(o: JSONObject): Meta {
         cast = o.optJSONArray("cast").strings(),
         imdbRating = o.str("imdbRating"),
         videos = videos.sortedWith(compareBy({ it.season }, { it.episode })),
+        country = o.str("country"),
+        status = o.str("status"),
+        director = o.optJSONArray("director").strings(),
+        writer = o.optJSONArray("writer").strings(),
+        trailers = trailersOf(o),
+        released = o.str("released"),
+        language = o.str("language"),
     )
+}
+
+private fun trailersOf(o: JSONObject): List<Pair<String, String>> {
+    val out = mutableListOf<Pair<String, String>>()
+    o.optJSONArray("trailerStreams")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val yt = t.str("ytId") ?: continue
+            out += yt to (t.str("title") ?: "Trailer")
+        }
+    }
+    if (out.isEmpty()) o.optJSONArray("trailers")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val yt = t.str("source") ?: continue
+            out += yt to (t.str("type") ?: "Trailer")
+        }
+    }
+    return out.distinctBy { it.first }
+}
+
+/** Plaatje van een aflevering of film (liggend, 16:9), van de Stremio-plaatjesserver. */
+fun stillFor(type: String, metaId: String, videoId: String?): String? {
+    if (!metaId.startsWith("tt")) return null
+    val parts = videoId?.split(":")
+    return if (type == "series" && parts != null && parts.size >= 3) {
+        "https://episodes.metahub.space/${parts[0]}/${parts[1]}/${parts[2]}/w780.jpg"
+    } else {
+        "https://images.metahub.space/background/medium/$metaId/img"
+    }
 }
 
 fun parseStream(addonName: String, o: JSONObject): StreamItem? {

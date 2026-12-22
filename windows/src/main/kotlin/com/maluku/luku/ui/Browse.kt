@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.maluku.luku.App
 import com.maluku.luku.data.CatalogDef
 import com.maluku.luku.data.MetaPreview
@@ -58,22 +59,16 @@ import java.util.TimeZone
 
 @Composable
 fun TopBar(nav: Nav, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
         if (nav.stack.size > 1) {
-            LukuButton("←", primary = false) { nav.back() }
-            Spacer(Modifier.width(12.dp))
+            RoundIcon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Terug") { nav.back() }
+            Spacer(Modifier.width(14.dp))
         }
-        Text(title, color = Z.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Z.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 // ======================= Bibliotheek (zoals Stremio) =======================
-
-@Composable
-private fun posterColumns(): GridCells {
-    val w = screenWidthDp()
-    return if (w < 600) GridCells.Fixed(3) else GridCells.Adaptive(150.dp)
-}
 
 @Composable
 fun LibraryScreen(nav: Nav) {
@@ -96,24 +91,23 @@ fun LibraryScreen(nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        SearchBarStub(nav)
-        Spacer(Modifier.height(6.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(4.dp)) {
-            item { DropButton(types[typeIdx].second, Modifier.width(150.dp)) { picker = true } }
-            item { Spacer(Modifier.width(6.dp)) }
-            items(listOf("Recent", "A-Z", "Z-A", "Bekeken").size) { i ->
+        ScreenTitle("Bibliotheek")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            item { DropButton(types[typeIdx].second) { picker = true } }
+            item { Spacer(Modifier.width(4.dp)) }
+            items(4) { i ->
                 Chip(listOf("Recent", "A-Z", "Z-A", "Bekeken")[i], sort == i) { sort = i }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         if (list.isEmpty()) {
-            Text("Je bibliotheek is nog leeg. Open een film of serie en druk op \"＋ Bibliotheek\".", color = Z.dim)
+            Text("Je bibliotheek is nog leeg. Open een film of serie en druk op ＋ om hem hier te bewaren.", color = Z.dim)
         } else {
             LazyVerticalGrid(
                 columns = posterColumns(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(4.dp, 4.dp, 4.dp, 30.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = bottomSpace()),
             ) {
                 items(list) { li ->
                     GridPoster(li.preview, progress = if (li.timeOffset > 0) li.progress else null) {
@@ -188,8 +182,7 @@ fun DiscoverScreen(nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        SearchBarStub(nav)
-        Spacer(Modifier.height(6.dp))
+        TopBar(nav, "Ontdekken")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
             item { DropButton(types[typeIdx].second, Modifier.width(140.dp)) { picker = "type" } }
             if (catalogs.isNotEmpty()) {
@@ -347,7 +340,7 @@ fun CalendarScreen(nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(nav, "Kalender")
+        ScreenTitle("Kalender", Modifier.padding(bottom = 0.dp))
         Text("Afleveringen van de series in je bibliotheek: vorige week tot over een maand.", color = Z.dim, fontSize = 13.sp)
         Spacer(Modifier.height(10.dp))
         val list = entries
@@ -357,7 +350,7 @@ fun CalendarScreen(nav: Nav) {
             else -> {
                 val today = startOfDay(System.currentTimeMillis())
                 val dayFmt = SimpleDateFormat("EEEE d MMMM", I18n.locale)
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = bottomSpace())) {
                     list.groupBy { it.day }.forEach { (day, rows) ->
                         item(key = "d$day") {
                             val label = when (day) {
@@ -368,9 +361,9 @@ fun CalendarScreen(nav: Nav) {
                             }
                             Text(
                                 label,
-                                color = if (day == today) Z.focus else Z.text,
+                                color = if (day == today) Z.text else Z.dim,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp,
+                                fontSize = if (day == today) 19.sp else 17.sp,
                                 modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                             )
                         }
@@ -378,12 +371,12 @@ fun CalendarScreen(nav: Nav) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .tv { nav.go(Screen.Detail("series", e.seriesId)) }
-                                    .background(Z.panel, RoundedCornerShape(10.dp))
+                                    .tv(RoundedCornerShape(16.dp)) { nav.go(Screen.Detail("series", e.seriesId)) }
+                                    .background(Z.panel, RoundedCornerShape(16.dp))
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.width(46.dp).height(69.dp).background(Z.panel2, RoundedCornerShape(6.dp))) {
+                                Box(Modifier.width(46.dp).height(69.dp).clip(RoundedCornerShape(8.dp)).background(Z.panel2)) {
                                     if (e.poster != null) AsyncImage(model = e.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                                 Spacer(Modifier.width(14.dp))
@@ -492,7 +485,6 @@ fun FoldersHome(nav: Nav, type: String) {
     val app = App.instance
     val folders = remember(type, app.stremio.addons) { com.maluku.luku.data.Folders.build(app.stremio, type) }
     Column(Modifier.fillMaxSize()) {
-        SearchBarStub(nav)
         TopBar(nav, if (type == "movie") "Films" else "Series")
         if (folders.isEmpty()) {
             Text("Nog geen catalogi gevonden. Controleer je add-ons in Instellingen.", color = Z.dim)

@@ -146,7 +146,17 @@ class StremioRepo(private val prefs: Prefs) {
 
     // ---------- Info en bronnen ----------
 
+    private val metaCache = java.util.concurrent.ConcurrentHashMap<String, Meta>()
+
+    /** Info uit het geheugen, als die er al is (voor snel tonen). */
+    fun cachedMeta(type: String, id: String): Meta? = metaCache["$type/$id"]
+
     suspend fun meta(type: String, id: String): Meta {
+        metaCache["$type/$id"]?.let { return it }
+        return loadMeta(type, id).also { metaCache["$type/$id"] = it }
+    }
+
+    private suspend fun loadMeta(type: String, id: String): Meta {
         val candidates = addons.filter { it.supports("meta", type, id) }
             .ifEmpty { listOf(parseManifest(CINEMETA, JSONObject().put("name", "Cinemeta").put("types", JSONArray().put(type)).put("resources", JSONArray().put("meta")))) }
         var last: Exception? = null
