@@ -130,6 +130,7 @@ private val PATTERNS = listOf(
 
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
     // Nuvio-look
+    "Je add-ons hebben geen lijsten met films of series. Voeg Cinemeta toe in Stremio (of via Profiel → Add-ons beheren) en probeer opnieuw." to ("Your add-ons have no movie or series lists. Add Cinemeta in Stremio (or via Profile → Manage add-ons) and try again." to "Tus complementos no tienen listas de películas o series. Añade Cinemeta en Stremio (o en Perfil → Gestionar complementos) e inténtalo de nuevo."),
     "Kies ondertitels" to ("Choose subtitles" to "Elegir subtítulos"),
     "Profiel" to ("Profile" to "Perfil"),
     "Bekijk details" to ("View details" to "Ver detalles"),

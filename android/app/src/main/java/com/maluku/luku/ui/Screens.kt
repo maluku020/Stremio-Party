@@ -174,6 +174,7 @@ fun HomeScreen(nav: Nav) {
     val continueList = remember(libItems) { app.library.continueWatching() }
     val hp = if (isTv()) 0.dp else 16.dp
 
+    var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(reload) {
         try {
             app.stremio.refreshAddons()
@@ -182,12 +183,17 @@ fun HomeScreen(nav: Nav) {
         } catch (e: Exception) {
             if (catalogs.isEmpty()) error = e.message
         }
+        loaded = true
     }
     LaunchedEffect(Unit) { runCatching { app.library.refresh() } }
 
     when {
         error != null -> ErrorBox(error!!) { reload++ }
-        catalogs.isEmpty() && continueList.isEmpty() -> Loading("Je add-ons laden…")
+        catalogs.isEmpty() && continueList.isEmpty() && !loaded -> Loading("Je add-ons laden…")
+        // Klaar met laden maar niets om te tonen (bijv. alleen Torrentio, geen Cinemeta): niet eeuwig "laden" tonen
+        catalogs.isEmpty() && continueList.isEmpty() -> ErrorBox(
+            "Je add-ons hebben geen lijsten met films of series. Voeg Cinemeta toe in Stremio (of via Profiel → Add-ons beheren) en probeer opnieuw.",
+        ) { loaded = false; reload++ }
         else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace())) {
             catalogs.firstOrNull()?.let { first -> item(key = "hero") { HeroBanner(nav, first) } }
             if (continueList.isNotEmpty()) {
