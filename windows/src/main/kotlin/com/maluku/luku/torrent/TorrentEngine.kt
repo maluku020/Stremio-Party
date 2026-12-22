@@ -390,35 +390,41 @@ class TorrentStream(
     private val havePieces = java.util.BitSet() // stukken die al binnen zijn (blijven binnen)
 
     private fun have(p: Int): Boolean {
-        if (havePieces.get(p)) return true
+        synchronized(havePieces) { if (havePieces.get(p)) return true }
         val h = handle.havePiece(p)
-        if (h) havePieces.set(p)
+        if (h) synchronized(havePieces) { havePieces.set(p) }
         return h
     }
 
-    /** Leest bytes; wacht tot het benodigde stuk binnen is. Geeft -1 aan het eind. */
-    @Synchronized
+    /**
+     * Leest bytes; wacht tot het benodigde stuk binnen is. Geeft -1 aan het eind.
+     * Het wachten gebeurt BUITEN het slot: anders hield een oude leesopdracht (van vóór het spoelen)
+     * de deur dicht en moest de nieuwe plek wachten tot dat oude stuk binnen was → beeld liep vast.
+     */
     fun read(pos: Long, buf: ByteArray, off: Int, len: Int): Int {
         dbgReads++
         dbgPos = pos
         if (pos >= size) { dbgLast = "einde bestand"; return -1 }
-
-        // 1) Snel: uit de leesbuffer in het geheugen
-        if (cacheStart >= 0 && pos >= cacheStart && pos < cacheStart + cacheLen) {
-            val n = minOf(len.toLong(), cacheStart + cacheLen - pos).toInt()
-            System.arraycopy(cache, (pos - cacheStart).toInt(), buf, off, n)
-            return n
-        }
-
-        // 2) Stuk nodig dat nog niet in de buffer zit
         val piece = pieceAt(pos)
-        if (piece != lastPiece) {
-            // Echt gesprongen (spoelen)? Oude voorrang wissen. Begin/eind van het bestand lezen is geen spoelen.
-            val nearEdge = piece < 8 || piece > numPieces - 14
-            if (!nearEdge && lastPiece >= 0 && (piece < lastPiece || piece > lastPiece + 2)) handle.clearPieceDeadlines()
-            prioritize(pos)
-            lastPiece = piece
+
+        synchronized(this) {
+            // 1) Snel: uit de leesbuffer in het geheugen
+            if (cacheStart >= 0 && pos >= cacheStart && pos < cacheStart + cacheLen) {
+                val n = minOf(len.toLong(), cacheStart + cacheLen - pos).toInt()
+                System.arraycopy(cache, (pos - cacheStart).toInt(), buf, off, n)
+                return n
+            }
+
+            // 2) Stuk nodig dat nog niet in de buffer zit
+            if (piece != lastPiece) {
+                // Echt gesprongen (spoelen)? Oude voorrang wissen. Begin/eind van het bestand lezen is geen spoelen.
+                val nearEdge = piece < 8 || piece > numPieces - 14
+                if (!nearEdge && lastPiece >= 0 && (piece < lastPiece || piece > lastPiece + 2)) handle.clearPieceDeadlines()
+                prioritize(pos)
+                lastPiece = piece
+            }
         }
+
         var waited = 0
         dbgWaitPiece = piece
         while (!have(piece)) {
@@ -426,42 +432,45 @@ class TorrentStream(
             if (waited > 180_000) throw IOException("Te traag: na 3 minuten nog niets binnen")
             Thread.sleep(50)
             waited += 50
-            if (waited % 3000 == 0) prioritize(pos)
+            // Alleen opnieuw voorrang vragen als dit nog steeds de nieuwste plek is (niet vechten met de plek na het spoelen)
+            if (waited % 3000 == 0) synchronized(this) { if (lastPiece == piece) prioritize(pos) }
         }
 
-        // 3) Buffer vullen: vanaf pos, zo ver als de stukken aaneengesloten binnen zijn (max. 512 KB)
-        val want = minOf(size, pos + cache.size)
-        var availEnd = minOf((piece + 1L) * pieceLength - fileOffset, size)
-        var p = piece + 1
-        while (availEnd < want && p < numPieces && have(p)) {
-            availEnd = minOf((p + 1L) * pieceLength - fileOffset, size)
-            p++
+        synchronized(this) {
+            // 3) Buffer vullen: vanaf pos, zo ver als de stukken aaneengesloten binnen zijn (max. 512 KB)
+            val want = minOf(size, pos + cache.size)
+            var availEnd = minOf((piece + 1L) * pieceLength - fileOffset, size)
+            var p = piece + 1
+            while (availEnd < want && p < numPieces && have(p)) {
+                availEnd = minOf((p + 1L) * pieceLength - fileOffset, size)
+                p++
+            }
+            val toRead = (minOf(want, availEnd) - pos).toInt()
+            if (toRead <= 0) return -1
+            val r = raf ?: run {
+                var tries = 0
+                while (!file.exists() && tries < 100) { Thread.sleep(50); tries++ }
+                RandomAccessFile(file, "r").also { raf = it }
+            }
+            if (dbgFirstPieceMs < 0) dbgFirstPieceMs = System.currentTimeMillis() - dbgStart
+            r.seek(pos)
+            var got = 0
+            while (got < toRead) {
+                val k = r.read(cache, got, toRead - got)
+                if (k < 0) break
+                got += k
+            }
+            if (got <= 0) return -1
+            cacheStart = pos
+            cacheLen = got
+            if (!started && pos > 3L * 1024 * 1024) { started = true; prioritize(pos) }
+            dbgWaitPiece = -1
+            dbgFills++
+            dbgLast = "buffer ${dbgFills}× gevuld (${got / 1024} KB)"
+            val n = minOf(len, got)
+            System.arraycopy(cache, 0, buf, off, n)
+            return n
         }
-        val toRead = (minOf(want, availEnd) - pos).toInt()
-        if (toRead <= 0) return -1
-        val r = raf ?: run {
-            var tries = 0
-            while (!file.exists() && tries < 100) { Thread.sleep(50); tries++ }
-            RandomAccessFile(file, "r").also { raf = it }
-        }
-        if (dbgFirstPieceMs < 0) dbgFirstPieceMs = System.currentTimeMillis() - dbgStart
-        r.seek(pos)
-        var got = 0
-        while (got < toRead) {
-            val k = r.read(cache, got, toRead - got)
-            if (k < 0) break
-            got += k
-        }
-        if (got <= 0) return -1
-        cacheStart = pos
-        cacheLen = got
-        if (!started && pos > 3L * 1024 * 1024) { started = true; prioritize(pos) }
-        dbgWaitPiece = -1
-        dbgFills++
-        dbgLast = "buffer ${dbgFills}× gevuld (${got / 1024} KB)"
-        val n = minOf(len, got)
-        System.arraycopy(cache, 0, buf, off, n)
-        return n
     }
 
     fun debug(): String {

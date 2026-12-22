@@ -76,6 +76,9 @@ private fun whole(s: String, l: String): String? {
 private fun p(re: String, en: String, es: String) = Triple(Regex(re), en, es)
 
 private val PATTERNS = listOf(
+    p("""Vrij op dit apparaat: (.*)\. Films worden tijdelijk opgeslagen en na het kijken weer verwijderd\.""",
+        "Free on this device: $1. Movies are stored temporarily and deleted after watching.",
+        "Libre en este dispositivo: $1. Las películas se guardan temporalmente y se borran después de verlas."),
     p("""Hervat \((.*)\)""", "Resume ($1)", "Reanudar ($1)"),
     p("""Hervat S(\d+) E(\d+)""", "Resume S$1 E$2", "Reanudar T$1 E$2"),
     p("""Afspelen S(\d+) E(\d+)""", "Play S$1 E$2", "Reproducir T$1 E$2"),
@@ -144,6 +147,7 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
     "Spatie = pauze · ←/→ = 10 s · ↑/↓ = volume · F = volledig scherm · M = geluid · Esc = terug" to
         ("Space = pause · ←/→ = 10 s · ↑/↓ = volume · F = full screen · M = sound · Esc = back" to "Espacio = pausa · ←/→ = 10 s · ↑/↓ = volumen · F = pantalla completa · M = sonido · Esc = atrás"),
     // Nuvio-look
+    "Kies ondertitels" to ("Choose subtitles" to "Elegir subtítulos"),
     "Profiel" to ("Profile" to "Perfil"),
     "Bekijk details" to ("View details" to "Ver detalles"),
     "Serie" to ("Series" to "Serie"),
