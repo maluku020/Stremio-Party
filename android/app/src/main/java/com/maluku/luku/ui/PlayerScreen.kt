@@ -351,7 +351,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         while (true) {
             torrent?.let { status = it.stats(); debug = it.debug() }
             // Na 20 s nog niets binnen → deze bron wordt niet (genoeg) gedeeld
-            stalled = torrent != null && tick >= 20 && torrent!!.downloaded() == 0L && player.currentPosition == 0L
+            stalled = torrent != null && tick >= 20 && torrent!!.downloaded() == 0L && !ready // (niet op tijd 0 letten: bij Hervat begint hij later)
             val st = when (player.playbackState) { Player.STATE_IDLE -> "IDLE"; Player.STATE_BUFFERING -> "BUFFERING"; Player.STATE_READY -> "READY"; else -> "ENDED" }
             debug = "Fase: $stage · speler $st · ${player.currentPosition / 1000}s · info na ${app.torrents.metaSeconds}s\n" + (torrent?.debug() ?: "gewone link")
             val d = player.duration
