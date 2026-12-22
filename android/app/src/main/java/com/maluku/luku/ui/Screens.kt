@@ -686,6 +686,7 @@ fun SettingsScreen(nav: Nav) {
             SettingsCard("Account") {
                 LukuButton("Uitloggen", primary = false) {
                     app.prefs.logout()
+                    app.library.clear()
                     nav.reset(Screen.Login)
                 }
             }

@@ -165,6 +165,13 @@ class Library(private val repo: StremioRepo) {
         commit(o, push = pushNow)
     }
 
+    /** Bij uitloggen: alles van dit account van het apparaat halen (niet doorgeven aan een volgend account). */
+    fun clear() {
+        synchronized(raw) { raw.clear() }
+        save()
+        publish()
+    }
+
     fun removeFromContinue(id: String) {
         val o = synchronized(raw) { raw[id] } ?: return
         o.optJSONObject("state")?.put("timeOffset", 0)
