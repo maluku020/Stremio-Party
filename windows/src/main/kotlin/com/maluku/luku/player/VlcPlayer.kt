@@ -142,7 +142,7 @@ class VlcPlayer : MediaEngine {
         error = null
         val opts = ArrayList<String>()
         opts += ":http-user-agent=TeyfeyLuku/0.1"
-        opts += ":network-caching=5000"
+        opts += ":network-caching=2000" // was 5 s: na elke sprong 3 s langer wachten dan nodig (film komt van de eigen computer)
         if (startMs > 0) opts += ":start-time=${startMs / 1000}"
         ctl.execute {
             runCatching { p.media().play(url, *opts.toTypedArray()) }
