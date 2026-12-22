@@ -391,6 +391,15 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     }
     LaunchedEffect(controls, ready) { if (tv && controls && ready && panel == null) { delay(50); runCatching { playFocus.requestFocus() } } }
     LaunchedEffect(panel) { panel?.let { lastPanel = it } }
+    // Tv: selectie meteen in het menu zetten als het opent, en terug naar ⏯ als het sluit
+    // (anders bleef de afstandsbediening hangen op de knoppen áchter het menu)
+    val panelFocus = remember { FocusRequester() }
+    LaunchedEffect(panel) {
+        if (!tv) return@LaunchedEffect
+        delay(350)
+        if (panel != null) runCatching { panelFocus.requestFocus() }
+        else if (controls && ready) runCatching { playFocus.requestFocus() }
+    }
     LaunchedEffect(lockHint) { if (lockHint) { delay(2500); lockHint = false } }
 
     // Melding pas laten verdwijnen 6 s nadat het beeld er is (anders mis je hem tijdens het laden)
@@ -632,7 +641,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
                     Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                    Chip("Sluiten", false) { panel = null }
+                    Box(Modifier.focusRequester(panelFocus)) { Chip("Sluiten", false) { panel = null } }
                 }
                 when (p) {
                     "episodes" -> EpisodesPanel(meta, info.videoId) { v -> panel = null; playEpisode(v.id, "${info.name} · ${v.label}") }
