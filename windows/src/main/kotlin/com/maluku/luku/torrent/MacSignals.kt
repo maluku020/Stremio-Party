@@ -103,14 +103,17 @@ object MacSignals {
         }
     }
 
-    /** Elke seconde controleren (de motor kan later nog iets veranderen). */
+    /**
+     * Heel vaak controleren (20x per seconde). Zolang de torrent-motor Java's opvanger heeft vervangen,
+     * laat elk klein foutje de app omvallen; met 1x per seconde was dat gat nog te groot (crash 15 dec).
+     */
     fun startWatching() {
         if (!enabled) return
         Thread({
             while (true) {
                 runCatching { check("bewaking") }
-                Thread.sleep(1000)
+                Thread.sleep(50)
             }
-        }, "mac-signals").apply { isDaemon = true; start() }
+        }, "mac-signals").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
     }
 }

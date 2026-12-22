@@ -51,6 +51,13 @@ class VlcPlayer : MediaEngine {
     override val closedByUser = 0
     private var startedOnce = false
 
+    /**
+     * Alle start/stop-opdrachten voor VLC gaan één voor één via deze aparte thread.
+     * Stoppen kan even duren (VLC wacht tot zijn eigen threads klaar zijn); op de scherm-thread
+     * liep de app dan vast, en twee opdrachten tegelijk lieten VLC soms crashen.
+     */
+    private val ctl = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vlc-control").apply { isDaemon = true } }
+
     private var info: ImageInfo? = null
     private var bytes = ByteArray(0)
 
@@ -128,10 +135,12 @@ class VlcPlayer : MediaEngine {
         opts += ":http-user-agent=TeyfeyLuku/0.1"
         opts += ":network-caching=5000"
         if (startMs > 0) opts += ":start-time=${startMs / 1000}"
-        p.media().play(url, *opts.toTypedArray())
-        // Ondertitels toevoegen; de eerste (Nederlands heeft voorrang) meteen aanzetten
-        subtitles.forEachIndexed { i, f ->
-            runCatching { p.media().addSlave(MediaSlaveType.SUBTITLE, f.toURI().toString(), i == 0) }
+        ctl.execute {
+            runCatching { p.media().play(url, *opts.toTypedArray()) }.onFailure { error = "Afspelen mislukt: ${it.message}" }
+            // Ondertitels toevoegen; de eerste (Nederlands heeft voorrang) meteen aanzetten
+            subtitles.forEachIndexed { i, f ->
+                runCatching { p.media().addSlave(MediaSlaveType.SUBTITLE, f.toURI().toString(), i == 0) }
+            }
         }
     }
 
@@ -154,14 +163,20 @@ class VlcPlayer : MediaEngine {
     override fun setMuted(m: Boolean) { mp?.audio()?.isMute = m }
 
     override fun stop() {
-        runCatching { mp?.controls()?.stop() }
         playing = false
         frame = null
+        ctl.execute { runCatching { mp?.controls()?.stop() } }
     }
 
     override fun release() {
-        runCatching { mp?.controls()?.stop() }
-        runCatching { mp?.release() }
-        runCatching { factory?.release() }
+        val done = java.util.concurrent.CountDownLatch(1)
+        ctl.execute {
+            runCatching { mp?.controls()?.stop() }
+            runCatching { mp?.release() }
+            runCatching { factory?.release() }
+            done.countDown()
+        }
+        // Bij afsluiten hooguit 3 s wachten, dan toch doorgaan
+        runCatching { done.await(3, java.util.concurrent.TimeUnit.SECONDS) }
     }
 }

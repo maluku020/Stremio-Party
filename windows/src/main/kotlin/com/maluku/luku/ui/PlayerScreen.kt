@@ -208,9 +208,11 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             party.onPlayback = null
             vlc.onFirstPlay = null
             saveProgress(true)
-            vlc.stop()
+            // Eerst de film-stroom afsluiten, zodat VLC niet blijft wachten op stukjes die nooit komen
+            // (daardoor liep de app vast bij het weggaan uit de speler), daarna VLC stoppen (op een eigen thread).
             StreamServer.stream = null
             app.torrents.stop()
+            vlc.stop()
             if (!wasFull) WindowCtl.setFullscreen(false)
         }
     }
