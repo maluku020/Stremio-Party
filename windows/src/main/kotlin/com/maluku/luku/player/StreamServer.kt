@@ -15,6 +15,8 @@ import kotlin.concurrent.thread
  */
 object StreamServer {
     @Volatile var stream: TorrentStream? = null
+    /** Nummer in de link van de huidige film: een oude VLC-verbinding (vorige film) krijgt geen bytes van de nieuwe. */
+    @Volatile private var token: String? = null
     private var server: ServerSocket? = null
 
     val port: Int
@@ -28,9 +30,11 @@ object StreamServer {
 
     /** Link voor VLC. Een nieuwe link per film, zodat VLC niets oud onthoudt. */
     fun urlFor(t: TorrentStream): String {
+        val tok = System.nanoTime().toString()
+        token = tok
         stream = t
         val name = URLEncoder.encode(t.name.substringAfterLast('/').ifBlank { "video.mkv" }, "UTF-8").replace("+", "%20")
-        return "http://127.0.0.1:$port/${System.nanoTime()}/$name"
+        return "http://127.0.0.1:$port/$tok/$name"
     }
 
     private fun acceptLoop(ss: ServerSocket) {
@@ -56,7 +60,9 @@ object StreamServer {
             val range = lines.firstOrNull { it.startsWith("range:", ignoreCase = true) }?.substringAfter(':')?.trim()
             val t = stream
             log("$first  range=$range  stream=${t?.name}  closed=${t?.closed}")
-            if (t == null || t.closed) {
+            val path = first.substringAfter(' ').substringBefore(' ')
+            val tok = path.removePrefix("/").substringBefore('/')
+            if (t == null || t.closed || tok != token) {
                 out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 out.flush()
                 return
@@ -105,7 +111,8 @@ object StreamServer {
         while (left > 0) {
             if (t.closed || stream !== t) throw java.io.IOException("gestopt")
             val n = t.read(pos, buf, 0, minOf(buf.size.toLong(), left).toInt())
-            if (n <= 0) break
+            // Eerder klaar dan beloofd: verbinding sluiten (anders denkt VLC dat de volgende bytes nog bij dit stuk horen)
+            if (n <= 0) throw java.io.IOException("einde bestand na ${len - left} van $len bytes")
             out.write(buf, 0, n)
             pos += n
             left -= n

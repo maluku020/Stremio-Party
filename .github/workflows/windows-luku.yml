@@ -53,7 +53,7 @@ jobs:
           Copy-Item (Get-ChildItem build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName ../TeyfeyLuku-Windows.msi
           Compress-Archive -Path "build/compose/binaries/main/app/Teyfey Luku" -DestinationPath ../TeyfeyLuku-Windows-portable.zip
       # Vaste release "windows" (niet "latest", zodat de Android-link blijft werken).
-      # Link: https://github.com/maluku020/Stremio-Party/releases/download/windows/TeyfeyLuku-Windows.msi
+      # Link: https://github.com/maluku020/TeyfeyLuku/releases/download/windows/TeyfeyLuku-Windows.msi
       - name: Publiceren
         uses: softprops/action-gh-release@v2
         with:
