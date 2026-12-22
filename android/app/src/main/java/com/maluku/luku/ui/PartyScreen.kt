@@ -119,7 +119,7 @@ fun PartyScreen(nav: Nav) {
             item {
                 SectionTitle("Hoe werkt het?")
                 Text(
-                    "Ga gewoon naar Home of Ontdekken en kies iets. Wat jij opent, opent bij iedereen. " +
+                    "Ga gewoon naar Home of Zoeken en kies iets. Wat jij opent, opent bij iedereen. " +
                         "Pauze, play en spoelen gaan ook bij iedereen. Iedereen haalt de film zelf binnen, " +
                         "dus wie trager internet heeft, kan even achterlopen; de app trekt het daarna gelijk.",
                     color = Z.dim, fontSize = 13.sp,

@@ -342,9 +342,9 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
     "Alleen ik" to ("Only me" to "Solo yo"),
     "De host bedient nu alleen. Jij kijkt mee." to ("Only the host controls now. You're watching along." to "Ahora solo controla el anfitrión. Tú miras."),
     "Hoe werkt het?" to ("How does it work?" to "¿Cómo funciona?"),
-    "Ga gewoon naar Home of Ontdekken en kies iets. Wat jij opent, opent bij iedereen. Pauze, play en spoelen gaan ook bij iedereen. Iedereen haalt de film zelf binnen, dus wie trager internet heeft, kan even achterlopen; de app trekt het daarna gelijk." to
-        ("Just go to Home or Discover and pick something. What you open, opens for everyone. Pause, play and skipping also happen for everyone. Everyone downloads the movie themselves, so someone with slower internet may lag a bit; the app syncs them afterwards." to
-            "Ve a Inicio o Descubrir y elige algo. Lo que abras se abre para todos. Pausar, reproducir y adelantar también pasa para todos. Cada uno descarga la película, así que quien tenga internet más lento puede retrasarse un poco; la app lo sincroniza después."),
+    "Ga gewoon naar Home of Zoeken en kies iets. Wat jij opent, opent bij iedereen. Pauze, play en spoelen gaan ook bij iedereen. Iedereen haalt de film zelf binnen, dus wie trager internet heeft, kan even achterlopen; de app trekt het daarna gelijk." to
+        ("Just go to Home or Search and pick something. What you open, opens for everyone. Pause, play and skipping also happen for everyone. Everyone downloads the movie themselves, so someone with slower internet may lag a bit; the app syncs them afterwards." to
+            "Ve a Inicio o Buscar y elige algo. Lo que abras se abre para todos. Pausar, reproducir y adelantar también pasa para todos. Cada uno descarga la película, así que quien tenga internet más lento puede retrasarse un poco; la app lo sincroniza después."),
     "Chat" to ("Chat" to "Chat"),
     "Bericht" to ("Message" to "Mensaje"),
     "Stuur" to ("Send" to "Enviar"),
