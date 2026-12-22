@@ -194,7 +194,7 @@ fun HomeScreen(nav: Nav) {
                     Column {
                         Box(Modifier.padding(horizontal = hp)) { RowHeader("Verder kijken") }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = hp, vertical = 4.dp)) {
-                            items(continueList, key = { it.id }) { li ->
+                            items(continueList) { li ->
                                 ContinueCard(li) { nav.go(Screen.Detail(li.type, li.id)) }
                             }
                         }

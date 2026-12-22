@@ -431,7 +431,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                         backDown[0] = when {
                             panel != null -> { panel = null; true }
                             locked -> { locked = false; poke(); true }
-                            controls -> { controls = false; more = false; true }
+                            // Alleen bediening verbergen als die echt te zien is (niet tijdens laden of bij een foutmelding)
+                            controls && ready && error == null && !stalled -> { controls = false; more = false; true }
                             else -> false
                         }
                         backDown[0]
@@ -439,7 +440,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (!controls && panel == null) {
+                    if (!controls && panel == null && error == null && !stalled) {
                         // Bediening verborgen: OK = pauze/play, ◀▶ = 10 s, ▲▼ = bediening tonen
                         if (down) {
                             when (e.keyCode) {

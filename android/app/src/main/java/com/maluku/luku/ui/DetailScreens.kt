@@ -136,7 +136,9 @@ private fun DetailContent(nav: Nav, m: Meta) {
     } else {
         val v = m.videos.firstOrNull { it.id == lib?.videoId }
             ?: m.videos.firstOrNull { it.season == season } ?: m.videos.first()
-        val txt = if (v.id == lib?.videoId) "Hervat S${v.season} E${v.episode}" else "Afspelen S${v.season} E${v.episode}"
+        // "Hervat" alleen als je echt al een stuk gekeken hebt (na een afgekeken aflevering staat de volgende op 0)
+        val started = v.id == lib?.videoId && (lib?.timeOffset ?: 0L) > 5_000
+        val txt = if (started) "Hervat S${v.season} E${v.episode}" else "Afspelen S${v.season} E${v.episode}"
         txt to { nav.go(Screen.Streams(infoFor(v.id, "${m.name} · ${v.label}"))) }
     }
 
@@ -438,6 +440,17 @@ fun StreamsScreen(nav: Nav, info: PlayInfo) {
     val addons = remember(found.size) { found.map { it.addonName }.distinct() }
     val shown = if (addon == null) found else found.filter { it.addonName == addon }
     val groups = remember(shown.size, addon) { qualityGroups(shown) }
+    // Tv: zodra er bronnen zijn, staat de Race/Snelste-knop meteen klaar (één keer OK = starten)
+    val fastFocus = remember { FocusRequester() }
+    var autoFocused by remember(info.videoId) { mutableStateOf(false) }
+    val hasFast = remember(found.size) { rankStreams(found).isNotEmpty() }
+    LaunchedEffect(hasFast) {
+        if (tv && hasFast && !autoFocused) {
+            kotlinx.coroutines.delay(150)
+            runCatching { fastFocus.requestFocus() }
+            autoFocused = true
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Z.bg)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -473,7 +486,7 @@ fun StreamsScreen(nav: Nav, info: PlayInfo) {
             }
             item(key = "fast") {
                 Box(Modifier.padding(horizontal = hp)) {
-                    FastestButton(found, onRace = { top -> nav.go(Screen.Player(top.first(), info, top)) }) { nav.go(Screen.Player(it, info)) }
+                    FastestButton(found, onRace = { top -> nav.go(Screen.Player(top.first(), info, top)) }, focus = fastFocus) { nav.go(Screen.Player(it, info)) }
                 }
             }
             val sel = pickQuality(groups, quality, shown)
@@ -591,16 +604,17 @@ fun rankStreams(list: List<StreamItem>): List<StreamItem> {
 }
 
 @Composable
-fun FastestButton(list: List<StreamItem>, onRace: ((List<StreamItem>) -> Unit)? = null, onPick: (StreamItem) -> Unit) {
+fun FastestButton(list: List<StreamItem>, onRace: ((List<StreamItem>) -> Unit)? = null, focus: FocusRequester? = null, onPick: (StreamItem) -> Unit) {
     val ranked = remember(list.size) { rankStreams(list) }
     val best = ranked.firstOrNull() ?: return
     val info = listOfNotNull(best.seeders?.let { "👤 $it" }, best.quality.ifBlank { null }, best.sizeText).joinToString(" · ")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         if (onRace != null && ranked.size >= 2) {
             val top = ranked.take(3)
-            LukuButton("🏁  Race: ${top.size} beste bronnen tegelijk, snelste wint", modifier = Modifier.fillMaxWidth()) { onRace(top) }
+            LukuButton("🏁  Race: ${top.size} beste bronnen tegelijk, snelste wint", modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)) { onRace(top) }
         }
-        LukuButton("⚡  Snelste bron  ($info)", primary = onRace == null || ranked.size < 2, modifier = Modifier.fillMaxWidth()) { onPick(best) }
+        val single = onRace == null || ranked.size < 2
+        LukuButton("⚡  Snelste bron  ($info)", primary = single, modifier = Modifier.fillMaxWidth().then(if (focus != null && single) Modifier.focusRequester(focus) else Modifier)) { onPick(best) }
     }
 }
 
