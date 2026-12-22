@@ -172,6 +172,17 @@ const last = (ws, type) => [...ws.inbox].reverse().find((m) => m.type === type);
     sendMsg(victim, { type: 'playback', paused: false, time: 1, action: 'x'.repeat(1000) });
     await wait(50);
 
+    // Eigen code die met MLK begint: meedoen werkt (de app haalt "MLK" er niet meer zelf af)
+    {
+        const [o1, o2] = [await client(port), await client(port)];
+        sendMsg(o1, { type: 'create', name: 'Fam', code: 'MLKFAMS' });
+        await wait(80);
+        sendMsg(o2, { type: 'join', code: 'mlkfams', name: 'Neef' });
+        await wait(80);
+        assert.equal(last(o2, 'joined')?.state.code, 'MLKFAMS', 'eigen code met MLK');
+        o1.close(); o2.close();
+    }
+
     // Snel doorklikken: tussenstappen mogen wegvallen, maar de laatste plek komt altijd aan
     {
         const [n1, n2] = [await client(port), await client(port)];

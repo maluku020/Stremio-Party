@@ -93,8 +93,9 @@ class Party {
         code = null
         // Streepje en "MLK" mogen weg: "b4qd", "mlkb4qd" en "MLK-B4QD" werken allemaal
         val raw = joinCode.uppercase().filter { it.isLetterOrDigit() }
-        val core = if (raw.length == 7 && raw.startsWith("MLK")) raw.drop(3) else raw
-        pendingCode = core
+        // Niet zelf "MLK" eraf halen: de server probeert beide. Anders kon je niet meedoen met een eigen code
+        // die toevallig met MLK begint (bijv. "MLKFAMS" werd "FAMS").
+        pendingCode = raw
         send(JSONObject().put("type", "join").put("code", pendingCode).put("name", name).put("cid", clientId))
     }
 
