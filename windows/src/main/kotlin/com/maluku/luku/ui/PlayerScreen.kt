@@ -195,8 +195,21 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         poke()
     }
 
+    // Waar we het laatst naartoe sprongen: VLC geeft na een sprong heel even nog de oude tijd terug,
+    // dus bij snel 2x drukken telt elke druk nu echt 10 s extra.
+    val lastSeek = remember { longArrayOf(0L, 0L) }
+    fun nowPos(): Long = if (System.currentTimeMillis() - lastSeek[0] < 1500) lastSeek[1] else vlc.position()
+
+    /** 10 s (of [delta]) verder of terug vanaf de echte plek. */
+    fun skip(delta: Long) {
+        seek(nowPos() + delta)
+    }
+
     fun seek(ms: Long) {
-        val t = ms.coerceAtLeast(0)
+        val d = vlc.duration()
+        val t = (if (d > 0) ms.coerceAtMost(d - 1000) else ms).coerceAtLeast(0)
+        lastSeek[0] = System.currentTimeMillis()
+        lastSeek[1] = t
         vlc.seekTo(t)
         position = t
         sendOwn("seek", vlc.isPaused(), t)
@@ -373,8 +386,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 if (panel != null) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.Spacebar, Key.K, Key.Enter -> { togglePause(); true }
-                    Key.DirectionLeft, Key.J -> { seek(vlc.position() - 10_000); true }
-                    Key.DirectionRight, Key.L -> { seek(vlc.position() + 10_000); true }
+                    Key.DirectionLeft, Key.J -> { skip(-10_000); true }
+                    Key.DirectionRight, Key.L -> { skip(10_000); true }
                     Key.F -> { WindowCtl.toggleFullscreen(); true }
                     Key.M -> { toggleMute(); true }
                     Key.N -> { if (next != null) playNext(); true }
@@ -422,9 +435,9 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
             // Midden: 10 s terug, play/pauze, 10 s verder
             Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
-                PlainIcon(Icons.Filled.Replay10, "10 seconden terug", size = 60.dp) { seek(vlc.position() - 10_000) }
+                PlainIcon(Icons.Filled.Replay10, "10 seconden terug", size = 60.dp) { skip(-10_000) }
                 PlainIcon(if (vlc.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Pauze", size = 90.dp) { togglePause() }
-                PlainIcon(Icons.Filled.Forward10, "10 seconden verder", size = 60.dp) { seek(vlc.position() + 10_000) }
+                PlainIcon(Icons.Filled.Forward10, "10 seconden verder", size = 60.dp) { skip(10_000) }
             }
             // Onder: titel, tijdbalk, knoppen
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 40.dp, vertical = 22.dp)) {
