@@ -145,7 +145,9 @@ class VlcPlayer : MediaEngine {
         opts += ":network-caching=5000"
         if (startMs > 0) opts += ":start-time=${startMs / 1000}"
         ctl.execute {
-            runCatching { p.media().play(url, *opts.toTypedArray()) }.onFailure { error = "Afspelen mislukt: ${it.message}" }
+            runCatching { p.media().play(url, *opts.toTypedArray()) }
+                .onSuccess { hasMedia = true }
+                .onFailure { error = "Afspelen mislukt: ${it.message}" }
             // Ondertitels toevoegen; de eerste (Nederlands heeft voorrang) meteen aanzetten
             subtitles.forEachIndexed { i, f ->
                 runCatching { p.media().addSlave(MediaSlaveType.SUBTITLE, f.toURI().toString(), i == 0) }
@@ -171,18 +173,28 @@ class VlcPlayer : MediaEngine {
     override fun setVolume(v: Int) { mp?.audio()?.setVolume(v.coerceIn(0, 150)) }
     override fun setMuted(m: Boolean) { mp?.audio()?.isMute = m }
 
+    /**
+     * Speelt VLC iets (sinds de laatste stop)? VLC crasht als je "stop" zegt terwijl er nog nooit iets
+     * gespeeld heeft (crash 22 dec 06:47 en 15 dec: weg uit de speler tijdens "Torrent zoeken…" of de app sluiten).
+     */
+    @Volatile private var hasMedia = false
+
     override fun stop() {
         playing = false
         frame = null
-        ctl.execute { runCatching { mp?.controls()?.stop() } }
+        ctl.execute {
+            if (hasMedia) runCatching { mp?.controls()?.stop() }
+            hasMedia = false
+        }
     }
 
     override fun release() {
         val done = java.util.concurrent.CountDownLatch(1)
         ctl.execute {
-            runCatching { mp?.controls()?.stop() }
-            runCatching { mp?.release() }
-            runCatching { factory?.release() }
+            if (hasMedia) runCatching { mp?.controls()?.stop() }
+            hasMedia = false
+            // Geen mp.release()/factory.release(): de app sluit toch af en het opruimen in VLC zelf
+            // (input_resource_Terminate) liet de app bij het afsluiten crashen. De Mac ruimt alles op.
             done.countDown()
         }
         // Bij afsluiten hooguit 3 s wachten, dan toch doorgaan
