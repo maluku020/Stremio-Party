@@ -355,8 +355,9 @@ fun CalendarScreen(nav: Nav) {
                         item(key = "d$day") {
                             val label = when (day) {
                                 today -> "Vandaag"
-                                today + 86_400_000 -> "Morgen"
-                                today - 86_400_000 -> "Gisteren"
+                                // Niet +/- 24 uur: bij de wisseling van zomer-/wintertijd is een dag 23 of 25 uur
+                                startOfDay(today + 36 * 3_600_000L) -> "Morgen"
+                                startOfDay(today - 12 * 3_600_000L) -> "Gisteren"
                                 else -> dayFmt.format(Date(day)).replaceFirstChar { it.uppercase() }
                             }
                             Text(

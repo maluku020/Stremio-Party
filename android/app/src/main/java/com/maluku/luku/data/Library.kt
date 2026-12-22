@@ -84,12 +84,29 @@ class Library(ctx: Context, private val repo: StremioRepo) {
             .put("all", true)
         val res = Net.postJson("${StremioRepo.API}/datastoreGet", body)
         val arr = res.optJSONArray("result") ?: return
+        // Samenvoegen: per item wint het nieuwste (_mtime). Anders overschreef een trage server je net opgeslagen plek
+        // (bijv. direct na het kijken: "Hervat" sprong terug naar een oude tijd).
+        val newerHere = ArrayList<JSONObject>()
         synchronized(raw) {
+            val local = HashMap(raw)
             raw.clear()
-            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { o -> o.str("_id")?.let { raw[it] = o } }
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.str("_id") ?: continue
+                val l = local.remove(id)
+                if (l != null && l.optString("_mtime", "") > o.optString("_mtime", "")) {
+                    raw[id] = l
+                    newerHere += l
+                } else {
+                    raw[id] = o
+                }
+            }
+            // Wat alleen op dit apparaat staat (bijv. opgeslagen zonder internet) niet weggooien
+            for ((id, l) in local) { raw[id] = l; newerHere += l }
         }
         save()
         publish()
+        newerHere.forEach { push(it) }
     }
 
     private fun push(item: JSONObject) {
