@@ -151,6 +151,21 @@ const join = (ws, room, name, cid) => {
     if (!rejoin) broadcast(room, { type: 'notice', text: `${member.name} doet mee` }, ws);
 };
 
+/**
+ * Echt internetadres van de bezoeker. Render zet Cloudflare ervoor; Cloudflare vult cf-connecting-ip /
+ * true-client-ip zelf in (kan de bezoeker niet vervalsen). x-forwarded-for wordt door Render alleen
+ * aangevuld, dus het EERSTE adres daarin kan iemand zelf verzinnen (om een ban of grens te ontlopen).
+ */
+const clientIp = (req) => {
+    const h = req.headers;
+    const cf = String(h['cf-connecting-ip'] || h['true-client-ip'] || '').trim();
+    if (cf) return cf;
+    const list = String(h['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    // Client → Cloudflare → Render: het voorlaatste adres is wat Cloudflare zag
+    if (list.length >= 2) return list[list.length - 2];
+    return list[0] || req.socket.remoteAddress || '?';
+};
+
 let nextId = 1;
 
 const handle = (ws, msg) => {
@@ -293,9 +308,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
 wss.on('connection', (ws, req) => {
-    // Render zit ervoor als tussenstation: het echte adres staat in x-forwarded-for
-    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    ws.ip = fwd || req.socket.remoteAddress || '?';
+    ws.ip = clientIp(req);
     const open = (connsByIp.get(ws.ip) || 0) + 1;
     if (open > MAX_CONN_PER_IP) {
         ws.close(1008, 'Te veel verbindingen');
