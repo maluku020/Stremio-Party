@@ -706,6 +706,7 @@ fun SettingsScreen(nav: Nav) {
         item {
             SettingsCard("Account") {
                 LukuButton("Uitloggen", primary = false) {
+                    if (app.party.active) app.party.leave() // niet als "oud account" in een party blijven hangen
                     app.prefs.logout()
                     app.library.clear()
                     nav.reset(Screen.Login)

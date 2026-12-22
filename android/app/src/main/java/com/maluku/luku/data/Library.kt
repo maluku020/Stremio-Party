@@ -83,6 +83,8 @@ class Library(ctx: Context, private val repo: StremioRepo) {
             .put("ids", JSONArray())
             .put("all", true)
         val res = Net.postJson("${StremioRepo.API}/datastoreGet", body)
+        // Intussen uitgelogd of ander account? Dan dit antwoord weggooien (anders kwam de oude bibliotheek terug)
+        if (repo.authKey != key) return
         val arr = res.optJSONArray("result") ?: return
         // Samenvoegen: per item wint het nieuwste (_mtime). Anders overschreef een trage server je net opgeslagen plek
         // (bijv. direct na het kijken: "Hervat" sprong terug naar een oude tijd).
