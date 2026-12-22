@@ -329,6 +329,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     }
 
     LaunchedEffect(startStream) {
+        val startedAt = System.currentTimeMillis()
         try {
             val resume = app.library.resumeFor(info.metaId, info.videoId).let { if (it < 5_000) 0L else it }
             // Ondertitels tegelijk ophalen, terwijl de torrent start
@@ -352,7 +353,10 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
             status = "Bufferen…"
             stage = "ondertitels ophalen"
-            val subs = withTimeoutOrNull(1_500) { subsJob.await() } ?: emptyList<SubtitleItem>()
+            // Even op de ondertitels wachten: minstens 1,5 s, en tot ±5 s na het begin (bij een bron die meteen klaar is
+            // kregen de ondertitels anders maar 1,5 s en kwamen ze vaak niet mee)
+            val waitSubs = maxOf(1_500L, 5_000L - (System.currentTimeMillis() - startedAt))
+            val subs = withTimeoutOrNull(waitSubs) { subsJob.await() } ?: emptyList<SubtitleItem>()
             if (!subsJob.isCompleted) subsJob.cancel()
             stage = "speler gestart (${subs.size} ondertitels)"
             Players.play(player, t, stream.url, subs, resume)
@@ -1075,7 +1079,7 @@ private suspend fun downloadSubs(ctx: android.content.Context, list: List<Subtit
                         val head = String(bytes, 0, minOf(bytes.size, 16))
                         val ext = if (head.contains("WEBVTT")) "vtt" else "srt"
                         val f = java.io.File(dir, "sub$i.$ext")
-                        f.writeBytes(bytes)
+                        f.writeBytes(toUtf8(bytes))
                         s.copy(url = android.net.Uri.fromFile(f).toString())
                     }
                 }.getOrNull()
@@ -1083,4 +1087,15 @@ private suspend fun downloadSubs(ctx: android.content.Context, list: List<Subtit
         }.map { it.await() }.filterNotNull()
     }
 
-
+/**
+ * Ondertitels moeten UTF-8 zijn voor de speler. Oude .srt-bestanden zijn vaak "Windows-1252":
+ * dan werden letters als é, ë, ñ rare tekens (Ã© of �). Zo'n bestand zetten we hier om.
+ */
+private fun toUtf8(bytes: ByteArray): ByteArray {
+    val dec = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+    val ok = runCatching { dec.decode(java.nio.ByteBuffer.wrap(bytes)) }.isSuccess
+    if (ok) return bytes
+    return String(bytes, java.nio.charset.Charset.forName("windows-1252")).toByteArray(Charsets.UTF_8)
+}

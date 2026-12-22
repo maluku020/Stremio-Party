@@ -287,6 +287,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     }
 
     LaunchedEffect(startStream) {
+        val startedAt = System.currentTimeMillis()
         try {
             if (!vlc.available) { error = "De videospeler (VLC) kon niet starten. Installeer Teyfey Luku opnieuw."; return@LaunchedEffect }
             val resume = app.library.resumeFor(info.metaId, info.videoId).let { if (it < 5_000) 0L else it }
@@ -309,7 +310,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 url = StreamServer.urlFor(t)
             }
             status = "Bufferen…"
-            val subs = withTimeoutOrNull(1_500) { subsJob.await() } ?: emptyList()
+            // Minstens 1,5 s en tot ±5 s na het begin op ondertitels wachten (bron die meteen klaar is: anders vaak geen)
+            val subs = withTimeoutOrNull(maxOf(1_500L, 5_000L - (System.currentTimeMillis() - startedAt))) { subsJob.await() } ?: emptyList()
             if (!subsJob.isCompleted) subsJob.cancel()
             if (url == null) { error = "Deze bron heeft geen link."; return@LaunchedEffect }
             vlc.play(url, resume, subs.map { it.second }, info.label)
