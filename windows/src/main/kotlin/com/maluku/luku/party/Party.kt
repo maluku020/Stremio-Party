@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.maluku.luku.data.Net
 import com.maluku.luku.data.PlayInfo
 import com.maluku.luku.data.StreamItem
+import com.maluku.luku.data.strings
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -284,17 +285,19 @@ class Party {
     // ---------------- plek <-> tekst ----------------
     // De server accepteert max. 4000 tekens, dus geen afleveringenlijst en weinig trackers.
 
-    private fun streamJson(s: StreamItem) = JSONObject()
-        .put("a", s.addonName).put("n", s.name.take(120)).put("t", s.title.take(300))
+    private fun streamJson(s: StreamItem, trackers: Int = 0, title: Int = 300) = JSONObject()
+        .put("a", s.addonName).put("n", s.name.take(120)).put("t", s.title.take(title))
         .put("u", s.url ?: JSONObject.NULL).put("h", s.infoHash ?: JSONObject.NULL)
         .put("f", s.fileIdx ?: JSONObject.NULL).put("fn", (s.fileName ?: "").take(150))
+        // Een paar trackers van de add-on mee: anders zochten de anderen alleen via openbare trackers (trager starten)
+        .apply { if (trackers > 0 && s.trackers.isNotEmpty()) put("tr", JSONArray(s.trackers.filter { it.length < 120 }.take(trackers))) }
 
     private fun streamFrom(o: JSONObject) = StreamItem(
         addonName = o.optString("a"), name = o.optString("n"), title = o.optString("t"),
         url = o.optString("u").takeIf { !o.isNull("u") && it.isNotBlank() },
         infoHash = o.optString("h").takeIf { !o.isNull("h") && it.isNotBlank() },
         fileIdx = if (o.isNull("f") || !o.has("f")) null else o.optInt("f"),
-        trackers = emptyList(),
+        trackers = o.optJSONArray("tr").strings().filter { it.length < 200 }.take(8),
         fileName = o.optString("fn").ifBlank { null },
     )
 
@@ -306,11 +309,22 @@ class Party {
         poster = o.optString("p").ifBlank { null }, label = o.optString("l"),
     )
 
-    private fun encode(p: PartyPlace): String = when (p) {
+    private fun encode(p: PartyPlace): String {
+        if (p !is PartyPlace.Player) return encodePlain(p)
+        // De server weigert alles boven 4000 tekens (dan volgde niemand). Te lang? Stap voor stap kleiner maken.
+        for ((tr, title, race) in listOf(Triple(6, 300, true), Triple(3, 120, true), Triple(3, 120, false), Triple(0, 60, false))) {
+            val o = JSONObject().put("s", "player").put("i", infoJson(p.info)).put("st", streamJson(p.stream, tr, title))
+            if (race) o.put("r", JSONArray().apply { p.race.take(3).forEach { put(streamJson(it, 0, title)) } })
+            val text = o.toString()
+            if (text.length <= 3900) return text
+        }
+        return JSONObject().put("s", "player").put("i", infoJson(p.info)).put("st", streamJson(p.stream.copy(url = p.stream.url?.take(1500)), 0, 60)).toString()
+    }
+
+    private fun encodePlain(p: PartyPlace): String = when (p) {
         is PartyPlace.Detail -> JSONObject().put("s", "detail").put("type", p.type).put("id", p.id)
         is PartyPlace.Streams -> JSONObject().put("s", "streams").put("i", infoJson(p.info))
         is PartyPlace.Player -> JSONObject().put("s", "player").put("i", infoJson(p.info)).put("st", streamJson(p.stream))
-            .put("r", JSONArray().apply { p.race.forEach { put(streamJson(it)) } })
     }.toString()
 
     private fun decode(path: String): PartyPlace? = runCatching {

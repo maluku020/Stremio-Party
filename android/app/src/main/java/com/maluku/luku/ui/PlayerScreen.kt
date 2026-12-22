@@ -266,8 +266,16 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 }
                 buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
                 if (state == Player.STATE_ENDED) {
-                    saveProgress(true)
-                    if (next != null) playNext()
+                    // Echt het einde? (Hield de bron midden in de film op, dan niet naar de volgende aflevering springen.)
+                    val d = player.duration
+                    val p = player.currentPosition
+                    val nearEnd = d == C.TIME_UNSET || d <= 0 || p >= d - 180_000 || p >= d * 9 / 10
+                    if (!nearEnd) {
+                        error = "De bron hield op met sturen (bij ${formatTime(p)}). Kies een andere bron; je plek is bewaard."
+                    } else {
+                        saveProgress(true)
+                        if (next != null) playNext()
+                    }
                 }
             }
 

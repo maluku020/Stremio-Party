@@ -202,6 +202,15 @@ class TorrentEngine {
         }
         val t0 = System.currentTimeMillis()
         status("Torrent zoeken…")
+        // Zelfde torrent net gestopt (bijv. volgende aflevering uit hetzelfde seizoenspakket, of dezelfde bron opnieuw)?
+        // Het weghalen gaat op de achtergrond; eerst even wachten tot hij echt weg is, anders werd hij niet opnieuw
+        // toegevoegd en bleef het 60 s "Torrent zoeken…" en dan "Geen mensen gevonden".
+        run {
+            var w = 0
+            while (w < 4000 && runCatching { s.find(Sha1Hash.parseHex(infoHash))?.isValid == true }.getOrDefault(false)) {
+                Thread.sleep(100); w += 100
+            }
+        }
         // Magnet direct toevoegen: de gevonden deelnemers blijven verbonden (sneller dan eerst los de info ophalen)
         // Eerst snel proberen: torrent-info uit een openbaar archief (scheelt soms 10+ s zoeken)
         val cached = fetchCachedTorrent(infoHash)
@@ -472,6 +481,8 @@ class TorrentStream(
         }
 
         synchronized(this) {
+            // Intussen gestopt? Niet het (al weggegooide) bestand opnieuw openen
+            if (closed) throw IOException("Gestopt")
             // 3) Buffer vullen: vanaf pos, zo ver als de stukken aaneengesloten binnen zijn (max. 512 KB)
             val want = minOf(size, pos + cache.size)
             var availEnd = minOf((piece + 1L) * pieceLength - fileOffset, size)

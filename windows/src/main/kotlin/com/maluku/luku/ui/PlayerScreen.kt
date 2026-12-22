@@ -265,12 +265,15 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
         }
         party.onPlayback = { p, t, a, by -> applyGroup(p, t, a, by) }
+        // App sluiten tijdens het kijken: eerst de plek opslaan (daarna is VLC al gestopt en weet hij de tijd niet meer)
+        PlayerHooks.beforeClose = { saveProgress(true) }
         // Onthouden hoe het venster was vóór de speler (niet opnieuw bij wisselen van bron/aflevering)
         if (PlayerWindow.fullBefore == null) PlayerWindow.fullBefore = WindowCtl.isFullscreen
         if (!vlc.external) WindowCtl.setFullscreen(true)
         onDispose {
             party.onPlayback = null
             vlc.onFirstPlay = null
+            PlayerHooks.beforeClose = null
             saveProgress(true)
             // Eerst de film-stroom afsluiten, zodat VLC niet blijft wachten op stukjes die nooit komen
             // (daardoor liep de app vast bij het weggaan uit de speler), daarna VLC stoppen (op een eigen thread).
@@ -804,3 +807,8 @@ private suspend fun downloadSubs(list: List<SubtitleItem>): List<Pair<SubtitleIt
             }
         }.map { it.await() }.filterNotNull()
     }
+
+/** Voor Main.kt: wat de speler nog moet doen vlak voordat de app sluit. */
+object PlayerHooks {
+    @Volatile var beforeClose: (() -> Unit)? = null
+}

@@ -77,6 +77,9 @@ fun AppRoot() {
     val tv = isTv()
 
     BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+    // Op een ander tabblad (Zoeken, Bibliotheek…): Terug gaat eerst naar Home, niet meteen de app uit
+    val onOtherTab = nav.stack.size == 1 && (nav.current as? Screen.Main)?.let { it.tab != Tab.HOME } == true
+    BackHandler(enabled = onOtherTab) { nav.replace(Screen.Main()) }
 
     // ---- Samen kijken: navigatie delen ----
     val party = app.party

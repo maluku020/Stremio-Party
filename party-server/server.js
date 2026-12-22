@@ -233,7 +233,7 @@ const handle = (ws, msg) => {
             send(ws, { type: 'left' });
             break;
         case 'nav': {
-            if (!room || typeof msg.path !== 'string' || msg.path.length > 4000) return;
+            if (!room || typeof msg.path !== 'string' || msg.path.length > 8000) return;
             if (!canControl(room, member)) return;
             if (room.path === msg.path) return;
             room.path = msg.path;
