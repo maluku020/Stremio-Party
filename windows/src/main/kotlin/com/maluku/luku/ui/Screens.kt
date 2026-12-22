@@ -71,6 +71,7 @@ import coil3.compose.AsyncImage
 import com.maluku.luku.data.stillFor
 import com.maluku.luku.data.typeLabel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 @Composable
 fun lukuFieldColors() = OutlinedTextFieldDefaults.colors(
@@ -445,6 +446,7 @@ fun SearchScreen(nav: Nav) {
                 results = acc.distinctBy { it.id }
             }
         }
+        ensureActive() // al iets nieuws getypt? Dan de oude resultaten niet meer tonen
         results = acc.distinctBy { it.id }
         busy = false
     }
@@ -454,6 +456,7 @@ fun SearchScreen(nav: Nav) {
         more = true
         val c = catalog ?: run { items = emptyList(); return@LaunchedEffect }
         val list = runCatching { app.stremio.catalog(c, filters = filters()) }.getOrDefault(emptyList())
+        ensureActive()
         items = list
         more = c.supportsSkip && list.isNotEmpty()
     }
@@ -465,10 +468,12 @@ fun SearchScreen(nav: Nav) {
         loadingMore = true
         scope.launch {
             val extra = runCatching { app.stremio.catalog(c, filters = filters(), skip = cur.size) }.getOrDefault(emptyList())
+            loadingMore = false
+            // Intussen naar een andere lijst gewisseld (Films → Series, ander genre)? Dan niet erbij plakken
+            if (items !== cur) return@launch
             val merged = (cur + extra).distinctBy { it.id }
             more = merged.size > cur.size
             items = merged
-            loadingMore = false
         }
     }
 

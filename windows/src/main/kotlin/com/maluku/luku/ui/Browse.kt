@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.maluku.luku.App
 import com.maluku.luku.data.CatalogDef
 import com.maluku.luku.data.MetaPreview
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -155,6 +156,7 @@ fun DiscoverScreen(nav: Nav) {
         focused = null
         val c = catalog ?: run { items = emptyList(); return@LaunchedEffect }
         val list = runCatching { app.stremio.catalog(c, filters = filters()) }.getOrDefault(emptyList())
+        ensureActive()
         items = list
         focused = list.firstOrNull()
         more = c.supportsSkip && list.isNotEmpty()
@@ -168,10 +170,12 @@ fun DiscoverScreen(nav: Nav) {
         loadingMore = true
         scope.launch {
             val extra = runCatching { app.stremio.catalog(c, filters = filters(), skip = cur.size) }.getOrDefault(emptyList())
+            loadingMore = false
+            // Intussen naar een andere lijst gewisseld? Dan niet erbij plakken
+            if (items !== cur) return@launch
             val merged = (cur + extra).distinctBy { it.id }
             more = merged.size > cur.size
             items = merged
-            loadingMore = false
         }
     }
 
