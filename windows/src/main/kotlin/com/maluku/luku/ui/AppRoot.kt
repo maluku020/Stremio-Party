@@ -81,13 +81,18 @@ fun AppRoot() {
     val party = app.party
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
+        // Volgnummer: afleveringen ophalen duurt soms even. Komt er intussen een nieuwere plek binnen
+        // (bijv. eerst Bronnen, meteen daarna Speler), dan mag de oude die niet meer overschrijven.
+        var seq = 0
         party.onPlace = { p ->
+            val mine = ++seq
             scope.launch {
-                when (p) {
-                    is PartyPlace.Detail -> openShared(nav, Screen.Detail(p.type, p.id))
-                    is PartyPlace.Streams -> openShared(nav, Screen.Streams(withEpisodes(p.info)))
-                    is PartyPlace.Player -> openShared(nav, Screen.Player(p.stream, withEpisodes(p.info), p.race))
+                val s = when (p) {
+                    is PartyPlace.Detail -> Screen.Detail(p.type, p.id)
+                    is PartyPlace.Streams -> Screen.Streams(withEpisodes(p.info))
+                    is PartyPlace.Player -> Screen.Player(p.stream, withEpisodes(p.info), p.race)
                 }
+                if (mine == seq) openShared(nav, s)
             }
         }
     }
