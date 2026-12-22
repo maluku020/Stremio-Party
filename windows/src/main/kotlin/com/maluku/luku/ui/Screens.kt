@@ -226,6 +226,14 @@ private fun HeroBanner(nav: Nav, c: CatalogDef) {
         return
     }
     val pager = rememberPagerState { list.size }
+    // Tv: bij het openen van de app staat de selectie meteen op "Bekijk details" (één keer per start)
+    val heroFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (tv && !HeroFocus.done) {
+            delay(300)
+            if (runCatching { heroFocus.requestFocus() }.isSuccess) HeroFocus.done = true
+        }
+    }
     LaunchedEffect(list) {
         while (true) {
             delay(8000)
@@ -260,7 +268,7 @@ private fun HeroBanner(nav: Nav, c: CatalogDef) {
                 m?.imdbRating?.let { ImdbTag(it) }
             }
             Spacer(Modifier.height(14.dp))
-            LukuButton("Bekijk details", modifier = Modifier.widthIn(min = 170.dp)) { nav.go(Screen.Detail(item.type, item.id)) }
+            LukuButton("Bekijk details", modifier = Modifier.widthIn(min = 170.dp).focusRequester(heroFocus)) { nav.go(Screen.Detail(item.type, item.id)) }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (i in list.indices) {
@@ -271,6 +279,8 @@ private fun HeroBanner(nav: Nav, c: CatalogDef) {
         }
     }
 }
+
+private object HeroFocus { var done = false }
 
 fun bgFor(id: String): String? = if (id.startsWith("tt")) "https://images.metahub.space/background/large/$id/img" else null
 fun logoFor(id: String): String? = if (id.startsWith("tt")) "https://images.metahub.space/logo/medium/$id/img" else null
