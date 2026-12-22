@@ -72,12 +72,12 @@ fun DetailScreen(nav: Nav, type: String, id: String) {
     var retry by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(id, retry) {
-        if (meta != null) return@LaunchedEffect
+        // Eerst tonen wat we al weten, daarna bijwerken (nieuwe afleveringen); bij een fout de oude houden
         error = null
         try {
             meta = app.stremio.meta(type, id)
         } catch (e: Exception) {
-            error = e.message ?: "Kon de informatie niet laden"
+            if (meta == null) error = e.message ?: "Kon de informatie niet laden"
         }
     }
 
@@ -431,7 +431,7 @@ fun StreamsScreen(nav: Nav, info: PlayInfo) {
     var quality by remember { mutableStateOf<String?>(null) }
     val free = remember { app.torrents.freeBytes() }
     var meta by remember(info.metaId) { mutableStateOf(app.stremio.cachedMeta(info.type, info.metaId)) }
-    LaunchedEffect(info.metaId) { if (meta == null) meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() }
+    LaunchedEffect(info.metaId) { meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() ?: meta }
     val video = meta?.videos?.firstOrNull { it.id == info.videoId }
     val screenH = screenHeightDp()
 

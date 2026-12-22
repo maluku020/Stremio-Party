@@ -146,7 +146,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     LaunchedEffect(controlsTick, panel) { delay(3_500); if (panel == null) controls = false }
     LaunchedEffect(panel) { panel?.let { lastPanel = it } }
     var meta by remember(info.metaId) { mutableStateOf(app.stremio.cachedMeta(info.type, info.metaId)) }
-    LaunchedEffect(info.metaId) { if (meta == null) meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() }
+    LaunchedEffect(info.metaId) { meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() ?: meta }
     val video = meta?.videos?.firstOrNull { it.id == info.videoId }
 
     var position by remember { mutableLongStateOf(0L) }

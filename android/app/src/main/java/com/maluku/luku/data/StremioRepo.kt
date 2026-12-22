@@ -159,14 +159,17 @@ class StremioRepo(private val prefs: Prefs) {
 
     // ---------- Info en bronnen ----------
 
-    private val metaCache = java.util.concurrent.ConcurrentHashMap<String, Meta>()
+    /** Info in het geheugen, met tijdstip. Max 6 uur oud: anders zag je nieuwe afleveringen pas na herstarten
+     *  (op de Chromecast draait de app soms dagen achter elkaar). */
+    private val metaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Meta>>()
+    private val metaMaxAge = 6 * 3_600_000L
 
-    /** Info uit het geheugen, als die er al is (voor snel tonen). */
-    fun cachedMeta(type: String, id: String): Meta? = metaCache["$type/$id"]
+    /** Info uit het geheugen, als die er al is (voor snel tonen, ook als hij wat ouder is). */
+    fun cachedMeta(type: String, id: String): Meta? = metaCache["$type/$id"]?.second
 
     suspend fun meta(type: String, id: String): Meta {
-        metaCache["$type/$id"]?.let { return it }
-        return loadMeta(type, id).also { metaCache["$type/$id"] = it }
+        metaCache["$type/$id"]?.let { (t, m) -> if (System.currentTimeMillis() - t < metaMaxAge) return m }
+        return loadMeta(type, id).also { metaCache["$type/$id"] = System.currentTimeMillis() to it }
     }
 
     private suspend fun loadMeta(type: String, id: String): Meta {

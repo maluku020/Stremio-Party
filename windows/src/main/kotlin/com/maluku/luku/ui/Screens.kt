@@ -250,7 +250,7 @@ private fun HeroBanner(nav: Nav, c: CatalogDef) {
         if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xCC0D0D0D), Color.Transparent))))
         val item = list[pager.currentPage.coerceIn(0, list.size - 1)]
         var meta by remember(item.id) { mutableStateOf(app.stremio.cachedMeta(item.type, item.id)) }
-        LaunchedEffect(item.id) { if (meta == null) meta = runCatching { app.stremio.meta(item.type, item.id) }.getOrNull() }
+        LaunchedEffect(item.id) { meta = runCatching { app.stremio.meta(item.type, item.id) }.getOrNull() ?: meta }
         Column(
             Modifier.align(if (tv) Alignment.BottomStart else Alignment.BottomCenter).fillMaxWidth(if (tv) 0.5f else 1f)
                 .padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
@@ -325,7 +325,7 @@ fun ContinueCard(li: LibItem, onClick: () -> Unit) {
     val app = App.instance
     val w = if (isTv()) 300.dp else 250.dp
     var meta by remember(li.id) { mutableStateOf(app.stremio.cachedMeta(li.type, li.id)) }
-    LaunchedEffect(li.id) { if (meta == null && li.type == "series") meta = runCatching { app.stremio.meta(li.type, li.id) }.getOrNull() }
+    LaunchedEffect(li.id) { if (li.type == "series") meta = runCatching { app.stremio.meta(li.type, li.id) }.getOrNull() ?: meta }
     val video = meta?.videos?.firstOrNull { it.id == li.videoId }
     val still = video?.thumbnail ?: stillFor(li.type, li.id, li.videoId) ?: li.poster
     Column(Modifier.width(w)) {
