@@ -353,6 +353,13 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     val startEnded = remember { vlc.ended }
     LaunchedEffect(vlc.ended) {
         if (vlc.ended > startEnded) {
+            // Echt het einde? Of hield de bron midden in de film op met sturen (VLC zegt dan ook "klaar")?
+            // Dan niet naar de volgende aflevering springen, maar zeggen wat er is.
+            val nearEnd = duration <= 0 || position >= duration - 180_000 || position >= duration * 0.9
+            if (!nearEnd) {
+                error = "De bron hield op met sturen (bij ${formatTime(position)}). Kies een andere bron; je plek is bewaard."
+                return@LaunchedEffect
+            }
             saveProgress(true)
             if (next != null) playNext()
         }
