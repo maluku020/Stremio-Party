@@ -157,6 +157,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     /** Opdracht van de groep uitvoeren (pauze/play/spoelen). */
     fun applyGroup(paused: Boolean, time: Double, action: String, by: String?) {
         if (!loadedOnce[0] || vlc.duration() <= 0) return
+        // Onmogelijke tijd (NaN of voorbij het einde) negeren: anders sprong iedereen naar het einde / volgende aflevering
+        if (time.isNaN() || time < 0 || time * 1000 > vlc.duration() + 5_000) return
         val nowT = System.currentTimeMillis()
         if (action == "sync") {
             if (nowT - lastOwnAction[0] < 8000) return

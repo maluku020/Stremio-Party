@@ -253,7 +253,8 @@ class Party {
                 playback?.let { onPlayback?.invoke(it.optBoolean("paused"), it.optDouble("time"), "join", null) }
             }
             "chat" -> {
-                chat.add("${msg.optString("by")}: ${msg.optString("text")}")
+                chat.add("${msg.optString("by").take(24)}: ${msg.optString("text").take(300)}")
+                while (chat.size > 200) chat.removeAt(0) // niet eindeloos bewaren
                 notice = "💬 ${msg.optString("by")}: ${msg.optString("text")}"
             }
         }
@@ -318,7 +319,8 @@ class Party {
                 PartyPlace.Player(
                     streamFrom(o.getJSONObject("st")),
                     infoFrom(o.getJSONObject("i")),
-                    if (r == null) emptyList() else (0 until r.length()).map { streamFrom(r.getJSONObject(it)) },
+                    // Hooguit 3 bronnen in een race (anders kon iemand iedereen 100 torrents tegelijk laten openen)
+                    if (r == null) emptyList() else (0 until minOf(r.length(), 3)).map { streamFrom(r.getJSONObject(it)) },
                 )
             }
             else -> null

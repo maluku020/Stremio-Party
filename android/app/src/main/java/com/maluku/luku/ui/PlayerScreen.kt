@@ -171,6 +171,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     /** Opdracht van de groep uitvoeren (pauze/play/spoelen). */
     fun applyGroup(paused: Boolean, time: Double, action: String, by: String?) {
         if (player.duration == C.TIME_UNSET) return // video nog niet geladen; gebeurt zodra hij klaar is
+        // Onmogelijke tijd (NaN of voorbij het einde) negeren: anders sprong iedereen naar het einde / volgende aflevering
+        if (time.isNaN() || time < 0 || time * 1000 > player.duration + 5_000) return
         val nowT = System.currentTimeMillis()
         if (action == "sync") {
             // Het regelmatige "hier ben ik" van de host niet gebruiken vlak na een eigen actie

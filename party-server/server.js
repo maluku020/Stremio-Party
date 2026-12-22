@@ -252,7 +252,7 @@ const handle = (ws, msg) => {
                 return;
             }
             const time = Number(msg.time);
-            if (!Number.isFinite(time) || time < 0) return;
+            if (!Number.isFinite(time) || time < 0 || time > 24 * 3600) return; // geen 'spoel naar minuut 10 miljard'
             room.playback = { paused: !!msg.paused, time, updatedAt: now() };
             const action = ACTIONS.has(msg.action) ? msg.action : 'sync';
             broadcast(room, { type: 'playback', ...room.playback, action, by: action === 'sync' ? null : member.name }, ws);
