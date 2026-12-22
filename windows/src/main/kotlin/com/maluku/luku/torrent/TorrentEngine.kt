@@ -351,9 +351,26 @@ class TorrentStream(
      * in plaats van vier stukken half. Vóór het eerste beeld: alleen dit stuk + 1 reserve.
      * Daarna (als het beeld loopt): ±32 MB vooruit.
      */
+    /** Na het spoelen: eerst ALLEEN dit stuk (volle snelheid), daarna pas het venster erachter. */
+    @Volatile private var focusPiece = -1
+
+    private fun window(): Int = (32L * 1024 * 1024 / pieceLength).toInt().coerceIn(4, 80)
+
+    /** De oude plek (van vóór het spoelen) verliest zijn voorrang, anders deelde hij de snelheid met de nieuwe plek. */
+    private fun dropOldWindow(oldFirst: Int, newFirst: Int) {
+        if (oldFirst < 0) return
+        val w = window()
+        for (i in 0 until w) {
+            val p = oldFirst + i
+            if (p >= numPieces) break
+            if (p in newFirst until newFirst + w) continue
+            if (!handle.havePiece(p)) handle.piecePriority(p, Priority.LOW)
+        }
+    }
+
     fun prioritize(pos: Long) {
         val first = pieceAt(pos)
-        if (!started) {
+        if (!started || first == focusPiece) {
             // Vóór het eerste beeld: ALLEEN het stuk dat de speler nu nodig heeft krijgt topprioriteit + deadline,
             // het volgende alleen topprioriteit. Al het andere staat op LAAG. Zo gaat alle snelheid naar dit stuk.
             if (!handle.havePiece(first)) {
@@ -364,7 +381,7 @@ class TorrentStream(
             return
         }
         // Beeld loopt: ruim vooruit, met deadlines die ver genoeg uit elkaar liggen
-        val window = (32L * 1024 * 1024 / pieceLength).toInt().coerceIn(4, 80)
+        val window = window()
         for (i in 0 until window) {
             val p = first + i
             if (p >= numPieces) break
@@ -419,7 +436,11 @@ class TorrentStream(
             if (piece != lastPiece) {
                 // Echt gesprongen (spoelen)? Oude voorrang wissen. Begin/eind van het bestand lezen is geen spoelen.
                 val nearEdge = piece < 8 || piece > numPieces - 14
-                if (!nearEdge && lastPiece >= 0 && (piece < lastPiece || piece > lastPiece + 2)) handle.clearPieceDeadlines()
+                if (!nearEdge && lastPiece >= 0 && (piece < lastPiece || piece > lastPiece + 2)) {
+                    handle.clearPieceDeadlines()
+                    dropOldWindow(lastPiece, piece)
+                    if (started) focusPiece = piece // eerst alleen het stuk voor het beeld, dan de rest
+                }
                 prioritize(pos)
                 lastPiece = piece
             }
@@ -434,6 +455,11 @@ class TorrentStream(
             waited += 50
             // Alleen opnieuw voorrang vragen als dit nog steeds de nieuwste plek is (niet vechten met de plek na het spoelen)
             if (waited % 3000 == 0) synchronized(this) { if (lastPiece == piece) prioritize(pos) }
+        }
+        // Het stuk na het spoelen is binnen: nu het venster erachter ophalen (zodat het daarna soepel doorloopt)
+        if (piece == focusPiece) synchronized(this) {
+            focusPiece = -1
+            if (lastPiece == piece) prioritize(pos)
         }
 
         synchronized(this) {

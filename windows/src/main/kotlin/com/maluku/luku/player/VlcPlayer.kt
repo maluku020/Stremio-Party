@@ -35,7 +35,7 @@ class VlcPlayer : MediaEngine {
     private val factory: MediaPlayerFactory? =
         if (available) runCatching {
             val args = arrayListOf(
-                "--no-video-title-show", "--network-caching=3000", "--file-caching=3000",
+                "--no-video-title-show", "--network-caching=2000", "--file-caching=2000", // 2 s voorraad (was 3): sneller beeld na spoelen
                 "--file-logging", "--logfile=" + java.io.File(com.maluku.luku.data.AppDirs.logs, "vlc.log").absolutePath, "--log-verbose=1",
             )
             if (com.maluku.luku.data.AppDirs.isMac) {
