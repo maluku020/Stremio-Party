@@ -286,6 +286,23 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
     }
 
+    // App verlaten (Home-knop op telefoon of afstandsbediening): pauzeren en plek opslaan.
+    // Eerst speelde de film (met geluid) op de achtergrond door. Bij een party alleen bij jezelf pauzeren.
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                if (player.playWhenReady) {
+                    suppressUntil[0] = System.currentTimeMillis() + 1500 // niet doorsturen naar de party
+                    player.playWhenReady = false
+                }
+                saveProgress(true)
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+
     // Telefoon: liggend en schermvullend tijdens het kijken
     val view = LocalView.current
     DisposableEffect(tv) {
