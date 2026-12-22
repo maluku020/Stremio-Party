@@ -150,7 +150,8 @@ class VlcPlayer : MediaEngine {
                 .onFailure { error = "Afspelen mislukt: ${it.message}" }
             // Ondertitels toevoegen; de eerste (Nederlands heeft voorrang) meteen aanzetten
             subtitles.forEachIndexed { i, f ->
-                runCatching { p.media().addSlave(MediaSlaveType.SUBTITLE, f.toURI().toString(), i == 0) }
+                // file:/// (drie streepjes): File.toURI() geeft "file:/Users/…" en dat weigerde VLC ("failed to add … as slave")
+                runCatching { p.media().addSlave(MediaSlaveType.SUBTITLE, f.toPath().toUri().toString(), i == 0) }
             }
         }
     }

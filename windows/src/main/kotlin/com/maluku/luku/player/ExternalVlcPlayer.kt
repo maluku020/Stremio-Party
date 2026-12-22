@@ -68,7 +68,7 @@ class ExternalVlcPlayer : MediaEngine {
         )
         if (startMs > 0) args += "--start-time=${startMs / 1000}"
         subtitles.firstOrNull()?.let { args += "--sub-file=${it.absolutePath}" }
-        if (subtitles.size > 1) args += "--input-slave=" + subtitles.drop(1).joinToString("#") { it.toURI().toString() }
+        if (subtitles.size > 1) args += "--input-slave=" + subtitles.drop(1).joinToString("#") { it.toPath().toUri().toString() }
         args += url
         val p = runCatching { ProcessBuilder(args).redirectErrorStream(true).redirectOutput(File(com.maluku.luku.data.AppDirs.logs, "vlc-venster.log")).start() }
             .getOrElse { error = "VLC kon niet starten: ${it.message}"; return }
