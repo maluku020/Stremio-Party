@@ -140,17 +140,26 @@ data class StreamItem(
     /** Aantal delers (Torrentio zet dit als "👤 123" in de titel). */
     val seeders: Int? get() = Regex("""👤\s*(\d+)""").find(title)?.groupValues?.get(1)?.toIntOrNull()
 
+    /**
+     * Kwaliteit: eerst uit het label van de add-on (bijv. "Torrentio\n1080p"), anders uit de bestandsnaam.
+     * Regels met 👤 (delers), 💾 (grootte) en ⚙️ (site) tellen niet mee: "💾 720 MB" of "👤 1080"
+     * zette een bron anders in het verkeerde kwaliteit-tabje.
+     */
     val quality: String
-        get() {
-            val t = "$name $title".uppercase()
-            return when {
-                "2160" in t || "4K" in t || "UHD" in t -> "4K"
-                "1080" in t -> "1080p"
-                "720" in t -> "720p"
-                "480" in t -> "480p"
-                else -> ""
-            }
+        get() = qualityIn(name) ?: qualityIn(
+            title.lines().filterNot { "👤" in it || "💾" in it || "⚙" in it }.joinToString(" ")
+        ) ?: ""
+
+    private fun qualityIn(text: String): String? {
+        val t = text.uppercase()
+        return when {
+            Regex("""(?<![0-9A-Z])(2160[PI]?|4K|UHD)(?![0-9A-Z])""").containsMatchIn(t) -> "4K"
+            Regex("""(?<![0-9])1080[PI]?(?![0-9])""").containsMatchIn(t) -> "1080p"
+            Regex("""(?<![0-9])720[PI]?(?![0-9])""").containsMatchIn(t) -> "720p"
+            Regex("""(?<![0-9])(480|576)[PI]?(?![0-9])""").containsMatchIn(t) -> "480p"
+            else -> null
         }
+    }
 }
 
 fun typeLabel(type: String) = when (type) {
