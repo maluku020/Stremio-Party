@@ -1,7 +1,6 @@
 package com.maluku.luku
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.maluku.luku.ui.AppRoot
@@ -9,7 +8,11 @@ import com.maluku.luku.ui.AppRoot
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Tv: scherm aan laten (anders komt de screensaver over een party heen die net een film start).
+        // Telefoon: NIET altijd aan (batterij, inbranden); de speler houdt het scherm zelf aan tijdens het kijken.
+        if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         setContent { AppRoot() }
     }
 
