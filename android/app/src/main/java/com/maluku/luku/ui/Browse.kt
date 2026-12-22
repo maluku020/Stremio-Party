@@ -440,12 +440,13 @@ fun CatalogAllScreen(nav: Nav, c: CatalogDef, filters: Map<String, String> = emp
             list == null -> Loading()
             list.isEmpty() -> Text("Niets gevonden.", color = Z.dim)
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(140.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                // Zelfde raster als Zoeken (3 kolommen op de telefoon); posters vullen hun vak
+                columns = posterColumns(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(4.dp),
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 30.dp),
             ) {
-                items(list) { m -> Poster(m) { nav.go(Screen.Detail(m.type, m.id)) } }
+                items(list) { m -> GridPoster(m) { nav.go(Screen.Detail(m.type, m.id)) } }
                 if (more) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

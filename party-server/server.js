@@ -204,7 +204,8 @@ const server = http.createServer((req, res) => {
     res.end(`party server ok — ${rooms.size} rooms\n`);
 });
 
-const wss = new WebSocketServer({ server });
+// Max 64 KB per bericht (standaard 100 MB: één groot bericht kon de gratis server laten vastlopen)
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
 wss.on('connection', (ws) => {
     ws.id = String(nextId++);
