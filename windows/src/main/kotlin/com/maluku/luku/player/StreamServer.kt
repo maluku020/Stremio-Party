@@ -77,7 +77,7 @@ object StreamServer {
                 }
                 partial = true
             }
-            if (start >= size) {
+            if (start >= size || end < start) {
                 out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$size\r\nContent-Length: 0\r\n\r\n".toByteArray())
                 out.flush()
                 continue

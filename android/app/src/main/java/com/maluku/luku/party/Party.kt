@@ -149,7 +149,9 @@ class Party {
         if (w != null && connected) {
             w.send(msg.toString())
         } else {
-            queue.add(msg)
+            // Tijd-berichten (pauze/spoelen/sync) niet bewaren: na herverbinden zijn ze oud en
+            // trokken ze iedereen terug naar een eerdere plek. Het volgende verse bericht regelt het.
+            if (msg.optString("type") != "playback") queue.add(msg)
             connect()
         }
     }
