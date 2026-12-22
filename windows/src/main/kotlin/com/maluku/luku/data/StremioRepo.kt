@@ -169,7 +169,16 @@ class StremioRepo(private val prefs: Prefs) {
 
     suspend fun meta(type: String, id: String): Meta {
         metaCache["$type/$id"]?.let { (t, m) -> if (System.currentTimeMillis() - t < metaMaxAge) return m }
-        return loadMeta(type, id).also { metaCache["$type/$id"] = System.currentTimeMillis() to it }
+        return loadMeta(type, id).also {
+            // Niet eindeloos laten groeien (Chromecast draait soms dagen, met weinig geheugen):
+            // te oude eruit, en anders de oudste helft
+            if (metaCache.size > 300) {
+                val nowT = System.currentTimeMillis()
+                metaCache.entries.removeIf { e -> nowT - e.value.first > metaMaxAge }
+                if (metaCache.size > 300) metaCache.entries.sortedBy { e -> e.value.first }.take(150).forEach { e -> metaCache.remove(e.key) }
+            }
+            metaCache["$type/$id"] = System.currentTimeMillis() to it
+        }
     }
 
     private suspend fun loadMeta(type: String, id: String): Meta {
