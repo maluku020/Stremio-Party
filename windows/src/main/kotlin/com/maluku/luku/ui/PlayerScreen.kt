@@ -263,7 +263,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
         }
         party.onPlayback = { p, t, a, by -> applyGroup(p, t, a, by) }
-        val wasFull = WindowCtl.isFullscreen
+        // Onthouden hoe het venster was vóór de speler (niet opnieuw bij wisselen van bron/aflevering)
+        if (PlayerWindow.fullBefore == null) PlayerWindow.fullBefore = WindowCtl.isFullscreen
         if (!vlc.external) WindowCtl.setFullscreen(true)
         onDispose {
             party.onPlayback = null
@@ -274,7 +275,12 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             StreamServer.stream = null
             app.torrents.stop()
             vlc.stop()
-            if (!wasFull) WindowCtl.setFullscreen(false)
+            // Alleen terug naar een gewoon venster als je de speler echt verlaat
+            // (bij een andere bron of aflevering knipperde het venster anders even)
+            if (nav.current !is Screen.Player) {
+                if (PlayerWindow.fullBefore == false) WindowCtl.setFullscreen(false)
+                PlayerWindow.fullBefore = null
+            }
         }
     }
 
@@ -318,7 +324,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     LaunchedEffect(Unit) {
         var tick = 0
         while (true) {
-            if (!seeking) position = vlc.position()
+            if (!seeking) position = nowPos() // na een sprong niet even terugspringen naar de oude tijd
             duration = vlc.duration()
             if (tick % 2 == 0) {
                 val sec = tick / 2
@@ -523,6 +529,11 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
         }
     }
+}
+
+/** Hoe het venster was vóór de speler opende. */
+private object PlayerWindow {
+    var fullBefore: Boolean? = null
 }
 
 /** Icoon zonder achtergrond (dun en wit, zoals Nuvio). */

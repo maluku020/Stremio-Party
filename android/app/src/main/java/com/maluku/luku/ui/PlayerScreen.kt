@@ -291,16 +291,20 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     DisposableEffect(tv) {
         val act = ctx as? Activity
         val ctl = act?.window?.let { WindowCompat.getInsetsController(it, view) }
-        val oldOrientation = act?.requestedOrientation
+        if (PlayerWindow.orientationBefore == null) PlayerWindow.orientationBefore = act?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (!tv && act != null) {
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             ctl?.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
-            if (!tv && act != null) {
-                act.requestedOrientation = oldOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                ctl?.show(WindowInsetsCompat.Type.systemBars())
+            // Alleen terugdraaien als je de speler echt verlaat (niet bij een andere bron/aflevering: dan draaide het scherm even)
+            if (nav.current !is Screen.Player) {
+                if (!tv && act != null) {
+                    act.requestedOrientation = PlayerWindow.orientationBefore ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    ctl?.show(WindowInsetsCompat.Type.systemBars())
+                }
+                PlayerWindow.orientationBefore = null
             }
         }
     }
@@ -641,6 +645,11 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
         }
     }
+}
+
+/** Hoe het scherm stond vóór de speler opende. */
+private object PlayerWindow {
+    var orientationBefore: Int? = null
 }
 
 /** Icoon zonder achtergrond (dun en wit, zoals Nuvio). Met de afstandsbediening krijgt hij een rand. */
