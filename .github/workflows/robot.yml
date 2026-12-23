@@ -86,7 +86,7 @@ jobs:
     name: Nagemaakte telefoon en tv
     if: ${{ github.ref == 'refs/heads/controle' || inputs.telefoon || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -105,10 +105,36 @@ jobs:
             [ $i = 4 ] && exit 1; sleep $((i*40))
           done
           cp android/app/build/outputs/apk/release/app-release.apk /tmp/luku.apk
-          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg > /dev/null
+          for i in 1 2 3 4; do
+            sudo timeout -k 10 200 sh -c 'apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y -q ffmpeg > /dev/null' && break
+            sudo dpkg --configure -a || true; sleep 15
+          done
           ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=25 -f lavfi -i sine=440 -t 180 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac /tmp/v.mkv
           nohup python3 testbank/nep.py 8811 /tmp/v.mkv http://10.0.2.2:8811 > /tmp/nep.log 2>&1 &
+      # Soms blijft de emulator van GitHub hangen. Dan stoppen en nog 1 keer proberen.
+      # Vond de test zelf een fout (bestand 'uitslag' bestaat), dan komt er geen tweede kans.
       - name: Telefoon
+        id: tel
+        continue-on-error: true
+        timeout-minutes: 17
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: bash testbank/telefoon.sh
+      - name: Opruimen na vastlopen
+        id: nog
+        if: steps.tel.outcome != 'success'
+        run: |
+          if [ -f /tmp/uitslag ]; then echo "De telefoontest vond een echte fout"; exit 1; fi
+          adb kill-server || true; pkill -9 -f qemu-system || true; pkill -9 -f sdkmanager || true; sleep 5
+      - name: Telefoon (tweede keer)
+        if: steps.tel.outcome != 'success' && steps.nog.outcome == 'success'
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

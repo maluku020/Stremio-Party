@@ -1,7 +1,14 @@
 #!/bin/bash
 # Draait in de nagemaakte telefoon (zie robot.yml): de echte APK, alle schermen, en duizenden willekeurige tikken (telefoon en tv-formaat).
 P=com.maluku.teyfeyluku; S=/tmp/s; mkdir -p $S; n=0; MIS=""
-boom() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1; }
+lees() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1; }
+# Het beginscherm van de nagemaakte telefoon zelf loopt soms vast; dat venster ligt dan over de app heen. Wegtikken.
+# Gaat het over onze eigen app, dan is het een echte fout.
+boom() { lees; for k in 1 2 3; do
+    w=$(grep -oE 'text="[^"]*(isn.{1,6}t responding|keeps stopping|has stopped)[^"]*"' /tmp/u.xml | head -1); [ -z "$w" ] && return
+    case "$w" in *Teyfey*) echo "ONZE APP HANGT: $w"; MIS="$MIS [app hangt]"; return;; esac
+    echo "   (venster van de telefoon zelf weggetikt: $w)"; xy=$(plek Wait); [ -z "$xy" ] && xy=$(plek "Close app"); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; lees
+  done; }
 foto() { n=$((n+1)); adb exec-out screencap -p > $S/$(printf %02d $n)-$1.png; boom
   python3 - "$1" <<'Y' || MIS="$MIS [onzin bij $1]"
 import re,sys,html
@@ -30,8 +37,9 @@ terug() { adb shell input keyevent BACK; sleep 1.5; }
 speelt() { adb shell dumpsys audio | grep -A60 'players:' | grep "u/pid:$U/" | grep -c 'state:started'; }
 start() { adb shell am start -W -n $P/com.maluku.luku.MainActivity | grep -E "TotalTime|Error"; sleep 7; }
 
-adb root; sleep 3; adb wait-for-device; adb install -r /tmp/luku.apk || exit 1
-adb shell settings put global hide_error_dialogs 1; adb shell settings put secure immersive_mode_confirmations confirmed
+adb root; sleep 3; adb wait-for-device; adb shell settings put global hide_error_dialogs 1
+adb install -r /tmp/luku.apk || exit 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 # Geen echt internet: alleen de nep-aanbieder op deze computer
 adb shell "iptables -A OUTPUT -o lo -j ACCEPT; iptables -A OUTPUT -d 10.0.2.2 -j ACCEPT; iptables -A OUTPUT -p tcp -j REJECT; iptables -A OUTPUT -p udp -j REJECT; ip6tables -A OUTPUT ! -o lo -j REJECT" 2>&1 | head -3
 sleep 15; adb logcat -G 16M; adb logcat -c
@@ -67,5 +75,5 @@ grep -qiE "NEPGEHEIM|10\.0\.2\.2|Geheimenaam|Q[a-z]{3,}" $S/foutenboekje.txt && 
 grep -E -A25 "FATAL EXCEPTION|ANR in $P|Fatal signal" $S/logcat.txt | grep -E "$P|maluku|FATAL|ANR|Fatal|Exception|Error|Caused" | head -60
 grep -qE "FATAL EXCEPTION|ANR in $P" $S/logcat.txt && MIS="$MIS [CRASH]"
 gzip -f $S/logcat.txt
-[ -n "$MIS" ] && { echo "NIET GOED:$MIS"; exit 1; }
+[ -n "$MIS" ] && { echo "NIET GOED:$MIS" | tee /tmp/uitslag; exit 1; }
 echo "TELEFOON EN TV: ALLES GOED"
