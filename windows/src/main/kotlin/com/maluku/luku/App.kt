@@ -21,6 +21,10 @@ class App {
     }
 
     init {
+        com.maluku.luku.data.ErrorLog.open(java.io.File(com.maluku.luku.data.AppDirs.data, "foutenboekje.txt"))
+        com.maluku.luku.data.ErrorLog.geheim = {
+            listOfNotNull(prefs.authKey, prefs.email, prefs.partyName, party.code) + prefs.extraAddons.map { it.removeSuffix("/manifest.json") }
+        }
         com.maluku.luku.ui.I18n.lang = prefs.lang
         stremio.loadCached()
     }

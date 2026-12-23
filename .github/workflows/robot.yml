@@ -1,0 +1,58 @@
+name: Controle-robot
+# De portier: draait vóór elke bouw (android/windows/mac roepen hem aan). Bij rood komt er geen nieuwe versie online.
+# Gebruikt nooit echt internet voor de tests: alles komt van een nep-aanbieder (testbank/nep.py) en een eigen party-server.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [controle]
+
+permissions:
+  contents: read
+
+jobs:
+  regels:
+    name: Party, torrents en bibliotheek
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Party-server
+        run: cd party-server && npm i --no-save --no-package-lock --silent && node test.js
+      - name: Testbank
+        run: testbank/run.sh
+
+  schermen:
+    name: Alle schermen
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: VLC en proefvideo
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q vlc ffmpeg xvfb fonts-noto-core fonts-noto-color-emoji > /dev/null
+          ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac /tmp/v.mkv
+          cd party-server && npm i --no-save --no-package-lock --silent
+      - name: Robot
+        working-directory: windows
+        env: { TESTVIDEO: /tmp/v.mkv }
+        run: |
+          set -o pipefail
+          xvfb-run -a -s "-screen 0 1600x1200x24" ./gradlew test --no-daemon 2>&1 | grep -v "^\s*at \(org\.\(junit\|gradle\)\|java\.base\|jdk\.\)"
+      - name: Foto's bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-fotos
+          path: windows/build/fotos
+          retention-days: 5
+          if-no-files-found: ignore

@@ -41,7 +41,13 @@ class TorrentEngine(ctx: Context) {
     @Synchronized
     private fun session(): SessionManager {
         session?.let { return it }
-        val s = SessionManager(false)
+        val s = try {
+            SessionManager(false)
+        } catch (e: LinkageError) {
+            // Het ingebouwde torrent-deel past niet of is weg: nette melding in plaats van een crash
+            com.maluku.luku.data.ErrorLog.add("Torrent-motor starten", e)
+            throw IOException("De torrent-motor kon niet starten. Installeer de app opnieuw.")
+        }
         // Instellingen voor snel streamen (standaard is libtorrent voorzichtig)
         val sp = SettingsPack()
         runCatching {
@@ -73,6 +79,17 @@ class TorrentEngine(ctx: Context) {
     /** Motor alvast starten bij het openen van de app, zodat hij het netwerk al kent als je op een bron drukt. */
     fun warmUp() {
         Thread { runCatching { session() } }.start()
+    }
+
+    /** Is er een film bezig (of net aan het starten)? */
+    val inGebruik: Boolean get() = current != null
+
+    /** Met hoeveel andere computers de motor contact heeft om deelnemers te vinden. */
+    fun adressen(): Long = runCatching { session().dhtNodes() }.getOrDefault(0L)
+
+    /** Proeffilm van "Test alles" stoppen, maar nooit een film die intussen gestart is. */
+    fun stopProef(proef: String) {
+        if (current?.handle?.let { h -> runCatching { h.infoHash().toHex() }.getOrNull() }.equals(proef, ignoreCase = true)) stop()
     }
 
     /** Hoe lang het zoeken naar de torrent-info duurde (voor de meetbalk). */

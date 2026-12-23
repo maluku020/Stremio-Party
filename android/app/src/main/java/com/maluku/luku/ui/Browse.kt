@@ -53,11 +53,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 @Composable
 fun TopBar(nav: Nav, title: String) {
@@ -323,19 +318,17 @@ fun CalendarScreen(nav: Nav) {
     LaunchedEffect(Unit) {
         runCatching { app.library.refresh() }
         val series = app.library.library().filter { it.type == "series" }.take(40)
-        val now = System.currentTimeMillis()
-        val from = now - 7L * 86_400_000
-        val to = now + 30L * 86_400_000
+        val vandaag = java.time.LocalDate.now()
+        val periode = vandaag.minusDays(7)..vandaag.plusDays(30)
         val found = coroutineScope {
             series.map { li ->
                 async {
                     runCatching {
-                        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
                         val m = app.stremio.meta("series", li.id)
                         m.videos.mapNotNull { v ->
-                            val d = v.released?.let { runCatching { iso.parse(it.take(19)) }.getOrNull() } ?: return@mapNotNull null
-                            if (d.time !in from..to || v.season == 0) return@mapNotNull null
-                            CalEntry(startOfDay(d.time), m.id, m.name, m.poster, "S${v.season}E${v.episode} · ${v.title}")
+                            val d = com.maluku.luku.data.dagVan(v.released) ?: return@mapNotNull null
+                            if (d !in periode || v.season == 0) return@mapNotNull null
+                            CalEntry(d.toEpochDay(), m.id, m.name, m.poster, "S${v.season}E${v.episode} · ${v.title}")
                         }
                     }.getOrDefault(emptyList())
                 }
@@ -353,17 +346,16 @@ fun CalendarScreen(nav: Nav) {
             list == null -> Loading("Afleveringen ophalen…")
             list.isEmpty() -> Text("Geen afleveringen in deze periode. Zet series in je bibliotheek om ze hier te zien.", color = Z.dim)
             else -> {
-                val today = startOfDay(System.currentTimeMillis())
-                val dayFmt = SimpleDateFormat("EEEE d MMMM", I18n.locale)
+                val today = java.time.LocalDate.now().toEpochDay()
+                val dayFmt = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", I18n.locale)
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = bottomSpace())) {
                     list.groupBy { it.day }.forEach { (day, rows) ->
                         item(key = "d$day") {
                             val label = when (day) {
                                 today -> "Vandaag"
-                                // Niet +/- 24 uur: bij de wisseling van zomer-/wintertijd is een dag 23 of 25 uur
-                                startOfDay(today + 36 * 3_600_000L) -> "Morgen"
-                                startOfDay(today - 12 * 3_600_000L) -> "Gisteren"
-                                else -> dayFmt.format(Date(day)).replaceFirstChar { it.uppercase() }
+                                today + 1 -> "Morgen"
+                                today - 1 -> "Gisteren"
+                                else -> java.time.LocalDate.ofEpochDay(day).format(dayFmt).replaceFirstChar { it.uppercase() }
                             }
                             Text(
                                 label,
@@ -399,13 +391,6 @@ fun CalendarScreen(nav: Nav) {
     }
 }
 
-private fun startOfDay(t: Long): Long = Calendar.getInstance().apply {
-    timeInMillis = t
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-}.timeInMillis
 
 
 // ======================= Alles zien (één catalogus) =======================

@@ -15,3 +15,7 @@
 -dontwarn javax.annotation.**
 -dontwarn org.slf4j.**
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+
+# Foutenboekje: in de melding moet te lezen zijn in welk bestand het misging
+-keepnames class com.maluku.luku.** { *; }
+-keepattributes SourceFile, LineNumberTable

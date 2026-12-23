@@ -146,6 +146,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     fun poke() { controls = true; controlsTick++ }
     LaunchedEffect(controlsTick, panel) { delay(3_500); if (panel == null) controls = false }
     LaunchedEffect(panel) { panel?.let { lastPanel = it } }
+    LaunchedEffect(error) { error?.let { com.maluku.luku.data.ErrorLog.add("Speler", it) } }
+    LaunchedEffect(stalled) { if (stalled) com.maluku.luku.data.ErrorLog.add("Speler", "bron komt niet op gang (20 s niets binnen)") }
     var meta by remember(info.metaId) { mutableStateOf(app.stremio.cachedMeta(info.type, info.metaId)) }
     LaunchedEffect(info.metaId) { meta = runCatching { app.stremio.meta(info.type, info.metaId) }.getOrNull() ?: meta }
     val video = meta?.videos?.firstOrNull { it.id == info.videoId }

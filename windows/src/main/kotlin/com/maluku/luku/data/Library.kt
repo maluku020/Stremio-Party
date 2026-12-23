@@ -81,7 +81,13 @@ class Library(private val repo: StremioRepo) {
             .put("collection", "libraryItem")
             .put("ids", JSONArray())
             .put("all", true)
-        val res = Net.postJson("${StremioRepo.API}/datastoreGet", body)
+        val res = try {
+            Net.postJson("${StremioRepo.API}/datastoreGet", body)
+        } catch (e: Exception) {
+            ErrorLog.add("Bibliotheek ophalen", e)
+            throw e
+        }
+        if (res.optJSONObject("error") != null) ErrorLog.add("Bibliotheek ophalen", "Stremio weigert de login (opnieuw inloggen?)")
         // Intussen uitgelogd of ander account? Dan dit antwoord weggooien (anders kwam de oude bibliotheek terug)
         if (repo.authKey != key) return
         val arr = res.optJSONArray("result") ?: return
@@ -121,7 +127,7 @@ class Library(private val repo: StremioRepo) {
                     .put("collection", "libraryItem")
                     .put("changes", JSONArray().put(copy))
                 Net.postJson("${StremioRepo.API}/datastorePut", body)
-            }
+            }.onFailure { ErrorLog.add("Bibliotheek opslaan bij Stremio", it) }
         }
     }
 

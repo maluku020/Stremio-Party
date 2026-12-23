@@ -96,6 +96,19 @@ class Party {
         }
     }
 
+    /** Voor "Test alles": hoe lang duurt het tot de party-server antwoord geeft (ms)? */
+    suspend fun ping(): Long {
+        val t0 = System.currentTimeMillis()
+        val klaar = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val w = client.newWebSocket(Request.Builder().url(serverUrl).build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(JSONObject().put("type", "ping").put("t", t0).toString()) }
+            override fun onMessage(webSocket: WebSocket, text: String) { if ("pong" in text) klaar.complete(Unit) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { klaar.completeExceptionally(t) }
+        })
+        try { klaar.await() } finally { runCatching { w.close(1000, "klaar") } }
+        return System.currentTimeMillis() - t0
+    }
+
     fun create(myName: String, ownCode: String = "") {
         name = myName.ifBlank { "Gast" }
         wantRoom = true
@@ -229,6 +242,7 @@ class Party {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = main.post { dropped(webSocket) }.let { }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = main.post {
+                if (ws === webSocket && wantRoom) com.maluku.luku.data.ErrorLog.add("Party-verbinding", t)
                 if (ws === webSocket && !connected && retry == 0 && wantRoom) {
                     notice = "Verbinden met de party-server… (kan bij de eerste keer ±30 s duren)"
                 }
@@ -313,6 +327,7 @@ class Party {
             "notice" -> notice = msg.optString("text")
             "error" -> {
                 val text = msg.optString("text")
+                com.maluku.luku.data.ErrorLog.add("Party", text)
                 if (rejoining && code != null) { rejoinFailed(text); return }
                 error = text
                 if (code == null) {

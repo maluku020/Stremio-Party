@@ -4,6 +4,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,13 +20,23 @@ import java.net.URLEncoder
 class StremioRepo(private val prefs: Prefs) {
 
     companion object {
-        const val API = "https://api.strem.io/api"
-        const val CINEMETA = "https://v3-cinemeta.strem.io/manifest.json"
+        // (De testrobot zet hier zijn nep-adressen in.)
+        @Volatile var API = "https://api.strem.io/api"
+        @Volatile var CINEMETA = "https://v3-cinemeta.strem.io/manifest.json"
     }
 
     @Volatile
     var addons: List<Addon> = emptyList()
         private set
+
+    /** Vraag aan een add-on: mislukt of te traag = null, en het komt in het foutenboekje. */
+    private suspend fun <T> vraag(wat: String, ms: Long, block: suspend () -> T): T? = try {
+        withTimeout(ms) { block() }
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive() // zelf weggegaan van het scherm: geen fout
+        ErrorLog.add(wat, e)
+        null
+    }
 
     // ---------- Account ----------
 
@@ -76,7 +89,7 @@ class StremioRepo(private val prefs: Prefs) {
         val before = runCatching { JSONArray(prefs.addonCache ?: "[]") }.getOrDefault(JSONArray())
         for (url in prefs.extraAddons) {
             if ((0 until list.length()).any { list.getJSONObject(it).optString("transportUrl") == url }) continue
-            val fresh = withTimeoutOrNull(10_000) { runCatching { Net.getJson(url) }.getOrNull() }
+            val fresh = vraag("Eigen add-on ophalen", 10_000) { Net.getJson(url) }
             if (fresh != null) list.put(JSONObject().put("transportUrl", url).put("manifest", fresh))
             else (0 until before.length()).mapNotNull { before.optJSONObject(it) }
                 .firstOrNull { it.optString("transportUrl") == url }?.let { list.put(it) }
@@ -149,7 +162,7 @@ class StremioRepo(private val prefs: Prefs) {
     suspend fun searchProgressive(query: String, onChunk: (List<MetaPreview>) -> Unit) = coroutineScope {
         searchCatalogs().map { c ->
             async {
-                val r = withTimeoutOrNull(15_000) { runCatching { catalog(c, query) }.getOrNull() } ?: emptyList()
+                val r = vraag("Zoeken bij ${c.addonName}", 15_000) { catalog(c, query) } ?: emptyList()
                 if (r.isNotEmpty()) onChunk(r)
             }
         }.awaitAll()
@@ -206,12 +219,10 @@ class StremioRepo(private val prefs: Prefs) {
     suspend fun streams(type: String, id: String): List<StreamItem> = coroutineScope {
         addons.filter { it.supports("stream", type, id) }.map { a ->
             async {
-                withTimeoutOrNull(25_000) {
-                    runCatching {
-                        val json = Net.getJson("${a.base}/stream/$type/${id}.json")
-                        val arr = json.optJSONArray("streams") ?: JSONArray()
-                        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> parseStream(a.name, o) } }
-                    }.getOrNull()
+                vraag("Bronnen van ${a.name}", 25_000) {
+                    val json = Net.getJson("${a.base}/stream/$type/${id}.json")
+                    val arr = json.optJSONArray("streams") ?: JSONArray()
+                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> parseStream(a.name, o) } }
                 } ?: emptyList()
             }
         }.awaitAll().flatten()
@@ -224,12 +235,10 @@ class StremioRepo(private val prefs: Prefs) {
     suspend fun streamsProgressive(type: String, id: String, onChunk: (List<StreamItem>) -> Unit) = coroutineScope {
         addons.filter { it.supports("stream", type, id) }.forEach { a ->
             launch {
-                val list = withTimeoutOrNull(25_000) {
-                    runCatching {
-                        val json = Net.getJson("${a.base}/stream/$type/${id}.json")
-                        val arr = json.optJSONArray("streams") ?: JSONArray()
-                        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> parseStream(a.name, o) } }
-                    }.getOrNull()
+                val list = vraag("Bronnen van ${a.name}", 25_000) {
+                    val json = Net.getJson("${a.base}/stream/$type/${id}.json")
+                    val arr = json.optJSONArray("streams") ?: JSONArray()
+                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> parseStream(a.name, o) } }
                 }
                 if (!list.isNullOrEmpty()) onChunk(list)
             }
@@ -240,8 +249,8 @@ class StremioRepo(private val prefs: Prefs) {
     suspend fun subtitles(type: String, id: String): List<SubtitleItem> = coroutineScope {
         addons.filter { it.supports("subtitles", type, id) }.map { a ->
             async {
-                withTimeoutOrNull(8_000) {
-                    runCatching {
+                vraag("Ondertitels van ${a.name}", 8_000) {
+                    run {
                         val json = Net.getJson("${a.base}/subtitles/$type/${id}.json")
                         val arr = json.optJSONArray("subtitles") ?: JSONArray()
                         (0 until arr.length()).mapNotNull { i ->
@@ -249,7 +258,7 @@ class StremioRepo(private val prefs: Prefs) {
                             val url = o.str("url") ?: return@mapNotNull null
                             SubtitleItem(url, normLang(o.optString("lang", "und")), a.name)
                         }
-                    }.getOrNull()
+                    }
                 } ?: emptyList()
             }
         }.awaitAll().flatten()

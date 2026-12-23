@@ -48,9 +48,12 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.maluku.luku.data.MetaPreview
 
+/** (De testrobot zet dit uit om ook de telefoon-indeling na te kijken.) */
+object Vorm { @Volatile var tv = true }
+
 /** Draait de app op een tv (Chromecast met Google TV)? */
 @Composable
-fun isTv(): Boolean = true // Mac/Windows: brede tv-indeling (menu links, grote posters)
+fun isTv(): Boolean = Vorm.tv // Mac/Windows: brede tv-indeling (menu links, grote posters)
 
 /** Klikbaar met vinger én afstandsbediening: witte rand en iets groter als hij geselecteerd is. */
 @Composable

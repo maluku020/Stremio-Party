@@ -285,6 +285,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
 
             override fun onPlayerError(e: PlaybackException) {
+                com.maluku.luku.data.ErrorLog.add("Speler", "${e.errorCodeName} ${e.cause?.javaClass?.simpleName.orEmpty()}")
                 error = "Afspelen mislukt: " + (e.cause?.message ?: e.errorCodeName)
             }
         }
@@ -443,6 +444,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     }
     LaunchedEffect(controls, ready) { if (tv && controls && ready && panel == null) { delay(50); runCatching { playFocus.requestFocus() } } }
     LaunchedEffect(panel) { panel?.let { lastPanel = it } }
+    LaunchedEffect(error) { error?.let { com.maluku.luku.data.ErrorLog.add("Speler", it) } }
+    LaunchedEffect(stalled) { if (stalled) com.maluku.luku.data.ErrorLog.add("Speler", "bron komt niet op gang (20 s niets binnen)") }
     // Tv: selectie meteen in het menu zetten als het opent, en terug naar ⏯ als het sluit
     // (anders bleef de afstandsbediening hangen op de knoppen áchter het menu)
     val panelFocus = remember { FocusRequester() }

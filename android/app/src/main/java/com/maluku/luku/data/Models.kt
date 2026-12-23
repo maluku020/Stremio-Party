@@ -170,6 +170,21 @@ fun typeLabel(type: String) = when (type) {
     else -> type.replaceFirstChar { it.uppercase() }
 }
 
+/**
+ * De dag waarop iets uitkomt, op de klok van dit apparaat. Staat er alleen een dag (of 00:00 UTC), dan is het gewoon die dag:
+ * anders stond een film in Amerika een dag te vroeg, en zei de kalender soms een andere dag dan de infopagina.
+ */
+fun dagVan(iso: String?): java.time.LocalDate? {
+    if (iso == null || iso.length < 10) return null
+    return runCatching {
+        val dag = java.time.LocalDate.parse(iso.take(10))
+        val tijd = iso.drop(11).take(5)
+        if (tijd.length < 5 || tijd == "00:00") dag
+        else java.time.LocalDateTime.of(dag, java.time.LocalTime.parse(tijd)).atOffset(java.time.ZoneOffset.UTC)
+            .atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate()
+    }.getOrNull()
+}
+
 // ---------- JSON-hulpjes ----------
 
 fun JSONArray?.strings(): List<String> {

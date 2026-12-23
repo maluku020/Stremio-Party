@@ -704,6 +704,9 @@ fun SettingsScreen(nav: Nav) {
             }
         }
         item {
+            SettingsCard(l3("Controle", "Check", "Comprobación")) { ControleBlok() }
+        }
+        item {
             SettingsCard("Account") {
                 LukuButton("Uitloggen", primary = false) {
                     if (app.party.active) app.party.leave() // niet als "oud account" in een party blijven hangen

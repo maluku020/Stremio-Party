@@ -58,9 +58,6 @@ import com.maluku.luku.data.PlayInfo
 import com.maluku.luku.data.StreamItem
 import com.maluku.luku.data.Video
 import com.maluku.luku.data.stillFor
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 
 // ======================= Film / serie (Nuvio-stijl) =======================
 
@@ -98,13 +95,8 @@ fun formatTime(ms: Long): String {
 }
 
 /** "2008-01-21T05:00:00.000Z" → "21 jan 2008" */
-fun niceDate(iso: String?): String? {
-    if (iso == null || iso.length < 10) return null
-    return runCatching {
-        val p = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        SimpleDateFormat("d MMM yyyy", I18n.locale).format(p.parse(iso.take(10))!!)
-    }.getOrNull()
-}
+fun niceDate(iso: String?): String? =
+    com.maluku.luku.data.dagVan(iso)?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", I18n.locale))
 
 @Composable
 private fun DetailContent(nav: Nav, m: Meta) {

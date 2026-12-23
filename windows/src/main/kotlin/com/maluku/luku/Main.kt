@@ -51,6 +51,17 @@ fun main(args: Array<String>) {
     com.maluku.luku.torrent.MacSignals.snapshot()
     NativeLib.prepare()
     val app = App.instance
+    val gewoon = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { t, e ->
+        runCatching { com.maluku.luku.data.ErrorLog.add("CRASH", e) }
+        gewoon?.uncaughtException(t, e) ?: e.printStackTrace()
+    }
+    // Briefje dat de app draait; ligt het er bij de start nog, dan is hij de vorige keer omgevallen (bijv. in VLC)
+    val draait = java.io.File(com.maluku.luku.data.AppDirs.data, "draait")
+    if (draait.exists()) com.maluku.luku.data.ErrorLog.add("CRASH vorige keer", "app sloot niet netjes af")
+    runCatching { draait.writeText("1") }
+    // Ook bij Cmd+Q, afmelden of de computer uitzetten: dat is geen crash
+    Runtime.getRuntime().addShutdownHook(Thread { draait.delete() })
     app.torrents.warmUp()
     app.party.wake()
     com.maluku.luku.torrent.MacSignals.check("na start torrent-motor")

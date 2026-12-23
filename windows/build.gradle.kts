@@ -26,6 +26,10 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
     // Torrent-motor (zelfde als op Android) + de Windows-dll
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
+    // Testrobot (src/test), zie .github/workflows/robot.yml
+    testImplementation("junit:junit:4.13.2")
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
     // De juiste dll/dylib voor het systeem waarop gebouwd wordt (Windows of Mac)
     val os = System.getProperty("os.name").lowercase()
     implementation(if (os.contains("mac")) "org.libtorrent4j:libtorrent4j-macos:2.1.0-39" else "org.libtorrent4j:libtorrent4j-windows:2.1.0-39")
@@ -33,6 +37,24 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
+}
+
+// De testrobot heeft een eigen lege thuismap (nooit jouw login) en geen echt internet
+tasks.withType<Test>().configureEach {
+    val thuis = layout.buildDirectory.dir("testthuis").get().asFile
+    doFirst { thuis.deleteRecursively(); thuis.mkdirs() }
+    outputs.upToDateWhen { false }
+    maxHeapSize = "2g"
+    systemProperty("user.home", thuis.absolutePath)
+    systemProperty("luku.foto", layout.buildDirectory.dir("fotos").get().asFile.absolutePath)
+    systemProperty("luku.video", System.getenv("TESTVIDEO") ?: "")
+    systemProperty("luku.repo", rootDir.parentFile.absolutePath)
+    for (s in listOf("http", "https")) { systemProperty("$s.proxyHost", "127.0.0.1"); systemProperty("$s.proxyPort", "9") }
+    systemProperty("http.nonProxyHosts", "127.0.0.1|localhost")
+    testLogging {
+        events("passed", "failed", "standardOut")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 compose.desktop {
