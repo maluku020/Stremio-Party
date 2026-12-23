@@ -263,7 +263,13 @@ class SchermenTest {
             fun lamp(n: String) = Controle.uit.first { it.first.startsWith(n) }.second.lamp
             for (n in listOf("Stremio-account", "Lijsten", "Film-informatie", "Bronnen", "Ondertitels", "Bibliotheek", "Samen")) assertEquals(n, Lamp.GOED, lamp(n))
             assertEquals("zonder torrent-deel hoort dit rood te zijn, geen crash", Lamp.FOUT, lamp("Torrent-motor"))
-            klik("Foutenboekje"); wacht("Boekje kopiëren"); kijk("foutenboekje"); foto("foutenboekje")
+            klik("Foutenboekje"); wacht("Boekje kopiëren")
+            // Bij het boekje staat de QR-knop meteen onder de knop Foutenboekje, boven alle regels (op de tv is hij anders niet te vinden)
+            val hoog = onAllNodes(hasText("Toon als QR-code", substring = true) and hasClickAction()).fetchSemanticsNodes().map { it.positionInRoot.y }
+            val boek = onAllNodes(hasText("Foutenboekje", substring = true) and hasClickAction()).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+            val regels = onAllNodes(hasText("Proef: ", substring = true)).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+            assertTrue("QR-knop bij het boekje hoort boven de lijst: $hoog, boekje $boek, regels $regels", hoog.any { it > boek && it < regels })
+            kijk("foutenboekje"); foto("foutenboekje")
             // QR-code: van het scherm aflezen zoals een telefoon dat doet
             klik("Toon als QR-code"); wacht("Scan met de camera"); foto("qr")
             val b = onNodeWithContentDescription("QR-code").captureToImage().toAwtImage()
