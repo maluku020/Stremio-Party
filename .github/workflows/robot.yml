@@ -45,7 +45,13 @@ jobs:
           cd party-server && npm i --no-save --no-package-lock --silent
       - name: Bouwstenen ophalen (de winkel is soms even te druk, dan opnieuw)
         working-directory: windows
-        run: for i in 1 2 3 4; do ./gradlew testClasses --no-daemon -q && exit 0; echo "poging $i mislukt"; sleep $((i*40)); done; exit 1
+        run: |
+          for i in 1 2 3 4; do
+            ./gradlew testClasses --no-daemon -q 2>&1 | tee /tmp/bouw.log && [ "${PIPESTATUS[0]}" = 0 ] && exit 0
+            grep -qE "Could not (resolve|GET|download)|Too Many Requests|timed out" /tmp/bouw.log || exit 1
+            sleep $((i*40))
+          done
+          exit 1
       - name: Robot
         working-directory: windows
         env: { TESTVIDEO: /tmp/v.mkv }

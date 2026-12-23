@@ -93,7 +93,8 @@ class SchermenTest {
     private fun ComposeUiTest.kijk(waar: String, taal: String = I18n.lang) {
         for (n in onAllNodes(SemanticsMatcher("tekst") { SemanticsProperties.Text in it.config }).fetchSemanticsNodes()) {
             for (t in n.config[SemanticsProperties.Text]) {
-                if (ONZIN.containsMatchIn(t.text) && " @ " !in t.text) { // (regels uit het foutenboekje mogen een foutsoort noemen) foto("ONZIN"); fail("onzin in beeld bij $waar: ${t.text}") }
+                // (regels uit het foutenboekje mogen een foutsoort noemen)
+                if (ONZIN.containsMatchIn(t.text) && " @ " !in t.text) { foto("ONZIN"); fail("onzin in beeld bij $waar: ${t.text}") }
                 gezien.getOrPut(taal) { sortedSetOf() } += t.text
                 val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l)
                 l.firstOrNull()?.let { r ->
