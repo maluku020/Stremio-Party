@@ -11,11 +11,21 @@ var bad=0; fun ok(n:String,c:Boolean,x:Any?=""){ if(!c)bad++; println((if(c)"  �
 fun until(ms:Long,f:()->Boolean):Boolean{ val e=System.currentTimeMillis()+ms; while(System.currentTimeMillis()<e){ if(runCatching(f).getOrDefault(false))return true; Thread.sleep(20)}; return false }
 fun <T> ui(f:()->T):T{ var r:Any?=null; javax.swing.SwingUtilities.invokeAndWait{r=f()}; @Suppress("UNCHECKED_CAST") return r as T }
 val D=System.getProperty("repo")+"/party-server/server.js"
-fun server():Process=ProcessBuilder("node",D).also{it.environment()["PORT"]="8801";it.redirectErrorStream(true);it.redirectOutput(File(System.getProperty("java.io.tmpdir"),"party-server.log"))}.start().also{Thread.sleep(700)}
+val PORT=java.net.ServerSocket(0).use{it.localPort} // elke keer een vrije poort: een achtergebleven server van een vorige test telt dan niet mee
+val procs=java.util.concurrent.CopyOnWriteArrayList<Process>()
+fun up()=runCatching{ java.net.Socket("127.0.0.1",PORT).close(); true }.getOrDefault(false)
+fun server():Process{ check(!up()){"poort $PORT is nog bezet"}
+  val p=ProcessBuilder("node",D).also{it.environment()["PORT"]="$PORT";it.redirectErrorStream(true);it.redirectOutput(File(System.getProperty("java.io.tmpdir"),"party-server.log"))}.start(); procs+=p
+  check(until(8000){up()}&&p.isAlive){"party-server start niet"}; return p }
 fun st(n:Int=1,h:String="aa")=StreamItem("Torrentio","Torrentio 1080p","Film $n\n👤 50 💾 1.5 GB",null,h,0,List(8){"udp://tracker$it.example.org:1337/announce"},"f.mkv")
 fun info(v:String)=PlayInfo("series","tt1",v,"Serie",null,"Serie · $v",listOf("tt1:1:1" to "a","tt1:1:2" to "b","tt1:1:3" to "c"))
 fun partyTests(){ println("\n== PARTY (echte app-code tegen echte server)")
-  class C(val n:String){ val p=Party().apply{serverUrl="ws://127.0.0.1:8801"}; val places=ArrayList<PartyPlace>(); val pb=ArrayList<String>(); init{ p.onPlace={places+=it}; p.onPlayback={a,t,x,_->pb+="$x $a ${t.toInt()}"} } }
+  class C(val n:String){ val p=Party().apply{serverUrl="ws://127.0.0.1:$PORT"}; val places=ArrayList<PartyPlace>(); val pb=ArrayList<String>(); init{ p.onPlace={places+=it}; p.onPlayback={a,t,x,_->pb+="$x $a ${t.toInt()}"} } }
+  // Bericht dat je meteen na de storing stuurt mag niet kwijtraken (komt 1x bij jezelf terug); daarna moet elk nieuw bericht bij iedereen aankomen
+  fun terug(k:String,l:List<C>):Boolean{ l.forEach{c->ui{c.p.sendChat("$k-${c.n}")}}
+    ok("bericht tijdens storing raakt niet kwijt ($k)",until(45000){l.all{c->c.p.chat.count{it=="Jij: $k-${c.n}"}==1}},l.map{it.p.chat.toList()})
+    for(n in 1..8){ l.forEach{c->ui{c.p.sendChat("$k$n-${c.n}")}}; if(until(2500){l.all{c->l.all{d->c.p.chat.any{it.endsWith("$k$n-${d.n}")}}}}) return l.all{it.p.members.size==l.size} }
+    return false }
   var s=server(); val h=C("Host"); val g=C("Gast"); val g2=C("Gast2")
   ui{ h.p.create("Host","PAPA"); h.p.create("Host","PAPA"); h.p.create("Host","PAPA") }
   ok("3x tikken op Party maken: één party, geen fout",until(4000){h.p.code=="PAPA"}&&h.p.error==null,"${h.p.code} ${h.p.error}")
@@ -31,12 +41,12 @@ fun partyTests(){ println("\n== PARTY (echte app-code tegen echte server)")
   ok("Alleen ik: gast kan niet spoelen",h.pb.none{"999" in it},h.pb)
   // server herstart
   s.destroy(); s.waitFor(); ok("storing gezien",until(3000){!h.p.connected&&!g.p.connected}); s=server()
-  ok("na herstart: iedereen terug in dezelfde party",until(40000){listOf(h,g,g2).all{it.p.connected&&it.p.active&&it.p.members.size==3}},listOf(h,g,g2).map{"${it.p.code} ${it.p.connected} ${it.p.members.size} ${it.p.error}"})
+  ok("na herstart: iedereen terug in dezelfde party",terug("een",listOf(h,g,g2)),listOf(h,g,g2).map{"${it.p.code} ${it.p.connected} ${it.p.members.size} ${it.p.error}"})
   ok("host is nog host, stand 'Alleen ik' blijft",h.p.amHost&&g.p.hostOnly,"${h.p.amHost} ${g.p.hostOnly}")
   val late=C("Laat"); ui{ late.p.join("PAPA","Laat") }; ok("laatkomer krijgt de film na herstart",until(3000){late.places.lastOrNull() is PartyPlace.Player},late.places)
   // host weg tijdens herstart
   ui{ h.p.changeHostOnly(false) }; Thread.sleep(300); ui{h.p.leave()}; Thread.sleep(200); s.destroy(); s.waitFor(); until(3000){!g.p.connected}; s=server()
-  ok("herstart zonder oude host: gasten vinden elkaar",until(60000){listOf(g,g2,late).all{it.p.connected&&it.p.active&&it.p.members.size==3}},listOf(g,g2,late).map{"${it.p.code} ${it.p.connected} ${it.p.members.size} ${it.p.error}"})
+  ok("herstart zonder oude host: gasten vinden elkaar",terug("twee",listOf(g,g2,late)),listOf(g,g2,late).map{"${it.p.code} ${it.p.connected} ${it.p.members.size} ${it.p.error}"})
   ok("precies één host",g.p.members.count{it.host}==1,g.p.members)
   val host=listOf(g,g2,late).first{it.p.amHost}; val o=listOf(g,g2,late).first{it!==host}; val oid=o.p.myId!!
   ui{ host.p.kick(oid,false) }; ok("eruit gezet: weg + melding",until(2000){!o.p.active&&o.p.notice?.contains("gezet")==true},"${o.p.active} ${o.p.notice}")
@@ -90,4 +100,4 @@ fun dataTests()=runBlocking{ println("\n== BIBLIOTHEEK, ADD-ONS EN MODELLEN")
   lib.toggleLibrary(MetaPreview("tt7","movie","Oud",null,null)); val n=lib.library().size; lib.refresh(); ok("verwijderen blijft verwijderd na verversen",lib.library().size==n)
   val re=Library(repo); ok("na herstart app nog bewaard",re.resumeFor("tt9","tt9")==30_000L); lib.clear(); pr.logout()
   (1..8).map{ k-> launch(Dispatchers.IO){ repeat(60){ lib.updateProgress(f.copy(metaId="m$k",videoId="m$k"),it*1000L+1,100_000,1,false); lib.toggleLibrary(MetaPreview("m$k","movie","x",null,null)) } } }.joinAll(); ok("8 dingen tegelijk opslaan gaat goed",lib.items.value.size==8,lib.items.value.size) }
-fun main(a:Array<String>){ if("p" in a) partyTests(); if("t" in a) torrentTests(); if("d" in a) dataTests(); println("\nFOUT: $bad"); System.exit(0) }
+fun main(a:Array<String>){ Runtime.getRuntime().addShutdownHook(Thread{procs.forEach{it.destroyForcibly()}}); if("p" in a) partyTests(); if("t" in a) torrentTests(); if("d" in a) dataTests(); println("\nFOUT: $bad"); System.exit(if(bad==0)0 else 1) }

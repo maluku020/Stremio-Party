@@ -187,7 +187,8 @@ class Party {
 
     private fun send(msg: JSONObject) {
         val w = ws
-        if (w != null && connected) {
+        // Verbinding is terug maar we zitten nog niet weer in de party? Dan bewaren: de server zou het weggooien
+        if (w != null && connected && !rejoining) {
             w.send(msg.toString())
         } else {
             // Tijd-berichten (pauze/spoelen/sync) niet bewaren: na herverbinden zijn ze oud en
@@ -215,10 +216,8 @@ class Party {
                 retry = 0
                 // Na herverbinden: terug in dezelfde party
                 val c = code
-                if (wantRoom && c != null) { rejoining = true; sendRejoin() }
-                val q = queue.toList()
-                queue.clear()
-                q.forEach { webSocket.send(it.toString()) }
+                if (wantRoom && c != null) { rejoining = true; sendRejoin() } // wat bewaard is gaat pas mee als we weer binnen zijn
+                else flushQueue()
             }.let { }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -234,6 +233,12 @@ class Party {
                 dropped(webSocket)
             }.let { }
         })
+    }
+
+    private fun flushQueue() {
+        val q = queue.toList()
+        queue.clear()
+        q.forEach { ws?.send(it.toString()) }
     }
 
     private fun sendRejoin() {
@@ -300,6 +305,7 @@ class Party {
                     lastPath?.let { send(JSONObject().put("type", "nav").put("path", it)) }
                     if (restoreHostOnly) changeHostOnly(true)
                 }
+                flushQueue()
             }
             "members" -> applyMembers(msg.optJSONArray("members"), msg.optBoolean("hostOnly"))
             "notice" -> notice = msg.optString("text")
