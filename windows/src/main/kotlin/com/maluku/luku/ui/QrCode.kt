@@ -4,8 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +73,7 @@ fun QrVenster(tekst: String, dicht: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(l3("Scan met de camera van je telefoon", "Scan with your phone's camera", "Escanea con la cámara del móvil"), color = Z.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Canvas(Modifier.size(310.dp).background(Color.White).semantics { contentDescription = "QR-code" }) {
+            Canvas(Modifier.widthIn(max = 310.dp).fillMaxWidth().aspectRatio(1f).background(Color.White).semantics { contentDescription = "QR-code" }) {
                 // Hele puntjes, anders komen er dunne streepjes tussen de blokjes
                 val n = blokjes.size
                 val b = kotlin.math.floor(size.minDimension / n).coerceAtLeast(1f)

@@ -283,6 +283,18 @@ class SchermenTest {
             StremioRepo.API = "http://127.0.0.1:9/ok/api"; klik("Test alles"); tot("test klaar", 90) { !Controle.bezig }
             assertEquals(Lamp.FOUT, lamp("Stremio-account")); geenGeheimen("uitslag zonder server", Controle.kopie(true))
         }
+        // Ook op telefoonmaat: de knop is er, en de hele code past in beeld en is te lezen
+        stand("ok"); Vorm.tv = false; ErrorLog.wis(); repeat(60) { ErrorLog.add("Speler", "een lange regel met é en nummer $it") }
+        try {
+            scherm(360, 800) {
+                icoon("Profiel"); klik("Foutenboekje"); wacht("Boekje kopiëren"); kijk("boekje telefoon"); klik("Toon als QR-code"); wacht("Scan met de camera"); foto("qr-telefoon")
+                val k = onNodeWithContentDescription("QR-code"); val v = k.fetchSemanticsNode().boundsInRoot
+                println("   QR telefoon: $v"); assertTrue("QR-code vierkant: $v", kotlin.math.abs(v.width - v.height) < 2 && v.width > 230)
+                val b = k.captureToImage().toAwtImage()
+                val t = com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(b.width, b.height, b.getRGB(0, 0, b.width, b.height, null, 0, b.width))))).text
+                assertTrue(t, "BOEKJE (60)" in t)
+            }
+        } finally { Vorm.tv = true }
         stand("ok"); app.prefs.partyName = ""
         ErrorLog.wis(); repeat(3) { ErrorLog.add("X", "zelfde") }; assertEquals(3, ErrorLog.lijst().single().aantal)
         repeat(200) { ErrorLog.add("X", "nummer $it") }; assertEquals(60, ErrorLog.lijst().size)

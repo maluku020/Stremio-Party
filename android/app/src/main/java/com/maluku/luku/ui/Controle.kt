@@ -193,7 +193,7 @@ fun ControleBlok() {
         if (Controle.uit.isNotEmpty()) {
             Text(Controle.kop(), color = Z.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             // Boven de lijst: op de tv hoef je dan niet eerst door alle regels heen
-            if (!Controle.bezig && tv) LukuButton("📱  " + l3("Toon als QR-code", "Show as QR code", "Mostrar código QR"), primary = false) { qr = QrTekst.tekst(Controle.uit.toList(), ErrorLog.lijst()) }
+            if (!Controle.bezig) LukuButton("📱  " + l3("Toon als QR-code", "Show as QR code", "Mostrar código QR"), primary = false) { qr = QrTekst.tekst(Controle.uit.toList(), ErrorLog.lijst()) }
             Controle.uit.forEach { (naam, u) ->
                 Row(regel()) {
                     Text(u.lamp.teken, fontSize = 15.sp)
@@ -209,7 +209,7 @@ fun ControleBlok() {
         Spacer(Modifier.height(6.dp))
         LukuButton("📒  " + l3("Foutenboekje", "Error log", "Registro de errores"), primary = false) { gekopieerd = ""; boekje = if (boekje == null) ErrorLog.lijst() else null }
         boekje?.let { lijst ->
-            if (tv && lijst.isNotEmpty()) LukuButton("📱  " + l3("Toon als QR-code", "Show as QR code", "Mostrar código QR"), primary = false) { qr = QrTekst.tekst(emptyList(), ErrorLog.lijst()) }
+            if (lijst.isNotEmpty()) LukuButton("📱  " + l3("Toon als QR-code", "Show as QR code", "Mostrar código QR"), primary = false) { qr = QrTekst.tekst(emptyList(), ErrorLog.lijst()) }
             Text(l3("Blijft op dit apparaat tot jij het kopieert. Je login, party-code en wat je kijkt staan er niet in. Een paar internetfoutjes zijn normaal.", "Stays on this device until you copy it. Your login, party code and what you watch are not in it. A few internet errors are normal.", "Se queda en este dispositivo hasta que lo copies. No incluye tu sesión, el código de la fiesta ni lo que ves. Algunos errores de internet son normales."), color = Z.dim, fontSize = 13.sp)
             if (lijst.isEmpty()) Text(l3("Leeg. Geen fouten! 🎉", "Empty. No errors! 🎉", "Vacío. ¡Sin errores! 🎉"), color = Z.text, fontSize = 14.sp)
             val f = java.text.SimpleDateFormat("d MMM HH:mm", I18n.locale)

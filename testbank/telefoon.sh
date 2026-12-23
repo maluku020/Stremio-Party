@@ -30,7 +30,10 @@ for m in re.finditer(r'<node [^>]*>',s):
         if a[3]>a[1]+4: print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 Y
 }
-tik() { for i in 1 2 3 4 5 6 7 8; do [ -n "$VOOR" ] && adb shell $VOOR; boom; xy=$(plek "$1"); [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; return 0; }; [ -n "$VEEG" ] && adb shell input swipe 500 1700 500 1000 250; sleep 1.5; done
+tik() { for i in 1 2 3 4 5 6 7 8; do [ -n "$VOOR" ] && adb shell $VOOR; boom; xy=$(plek "$1"); 
+    # Ligt de knop achter de zwevende menubalk? Dan tik je op het menu. Eerst verder schuiven.
+    [ -n "$VEEG" ] && [ -n "$xy" ] && [ "${xy#* }" -gt 2000 ] && [ $i -lt 7 ] && { adb shell input swipe 500 1500 500 1000 400; sleep 2; continue; }
+    [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; return 0; }; [ -n "$VEEG" ] && adb shell input swipe 500 1700 500 1000 250; sleep 1.5; done
   echo "NIET GEVONDEN: $1"; ziet; adb exec-out screencap -p > $S/mis-$n.png; MIS="$MIS [$1]"; return 1; }
 zie() { for i in $(seq 1 ${2:-10}); do boom; [ -n "$(plek "$1")" ] && return 0; sleep 1.5; done; echo "NIET GEZIEN: $1"; ziet; MIS="$MIS [zie $1]"; return 1; }
 terug() { adb shell input keyevent BACK; sleep 1.5; }
@@ -57,7 +60,7 @@ start; zie "Bekijk details"; foto home
 tik "Zoeken"; zie "Qfilm 1"; foto zoeken
 tik "Kalender"; foto kalender; tik "Samen"; zie "Jouw naam"; foto samen
 tik "Profiel"; VEEG=1 tik "🩺  Test alles"; sleep 5; adb shell input swipe 500 1700 500 700 250; sleep 1; foto testalles
-VEEG=1 tik "📒  Foutenboekje"; sleep 1; adb shell input swipe 500 1700 500 900 250; sleep 1; foto foutenboekje; VEEG=1 tik "📋  Boekje kopiëren"; zie "Gekopieerd*" 4 || true
+VEEG=1 tik "📒  Foutenboekje"; sleep 1; VEEG=1 tik "📱  Toon als QR-code" && { zie "QR-code" 5; foto qr; terug; }; adb shell input swipe 500 1700 500 900 250; sleep 1; foto foutenboekje; VEEG=1 tik "📋  Boekje kopiëren"; zie "Gekopieerd*" 4 || true
 tik "Zoeken"; tik "Qfilm 1*"; zie "Afspelen"; foto film; tik "Afspelen"; sleep 3; foto bronnen
 VEEG=1 tik "720p*"; VEEG=1 tik "Qweg*"; zie "Andere bron kiezen" 20; foto kapotte-bron
 tik "Andere bron kiezen"; tik "1080p*"; tik "Qbestand*"; sleep 9; foto speler
