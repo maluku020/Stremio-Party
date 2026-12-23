@@ -65,6 +65,13 @@ class Party {
     var onPlayback: ((paused: Boolean, time: Double, action: String, by: String?) -> Unit)? = null
 
     var lastPlaceKey: String? = null
+    /** Laatste plek van de party als tekst: nodig om de party opnieuw te maken als de server herstart is. */
+    private var lastPath: String? = null
+    private var rejoining = false      // bezig met terugkomen in dezelfde party na een storing
+    private var rejoinTries = 0
+    private var restoring = false      // wij maken de verdwenen party opnieuw
+    /** Eigen chatberichten die nog terug moeten komen van de server (die stuurt ze naar iedereen, ook naar onszelf). */
+    private val ownChats = mutableListOf<String>()
 
     private val main = Handler(Looper.getMainLooper())
     private val client = Net.client.newBuilder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
@@ -76,6 +83,17 @@ class Party {
 
     /** Vaste "naamkaart" van deze app (zolang hij draait): bij opnieuw verbinden herkent de server ons. */
     private val clientId: String = java.util.UUID.randomUUID().toString()
+
+    /** Even aankloppen: de gratis server valt na 15 min in slaap en heeft ±30 s nodig om wakker te worden. */
+    fun wake() {
+        val url = serverUrl.replaceFirst("wss://", "https://").replaceFirst("ws://", "http://")
+        runCatching {
+            Net.client.newCall(Request.Builder().url(url).build()).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
+                override fun onResponse(call: okhttp3.Call, response: Response) { response.close() }
+            })
+        }
+    }
 
     fun create(myName: String, ownCode: String = "") {
         name = myName.ifBlank { "Gast" }
@@ -110,9 +128,19 @@ class Party {
         members.clear()
         playback = null
         lastPlaceKey = null
+        forget()
+        chat.clear() // de chat hoort bij deze party, niet bij de volgende
         runCatching { ws?.close(1000, "bye") }
         ws = null
         connected = false
+    }
+
+    private fun forget() {
+        lastPath = null
+        rejoining = false
+        rejoinTries = 0
+        restoring = false
+        ownChats.clear()
     }
 
     fun changeHostOnly(v: Boolean) = send(JSONObject().put("type", "hostOnly").put("value", v))
@@ -122,8 +150,11 @@ class Party {
 
     fun sendChat(text: String) {
         if (text.isBlank()) return
-        send(JSONObject().put("type", "chat").put("text", text))
-        chat.add("Jij: $text")
+        // Niet zelf al in de lijst zetten: de server stuurt hem ook naar onszelf terug (stond er eerst dubbel in)
+        val t = text.trim().take(300)
+        ownChats.add(t)
+        while (ownChats.size > 20) ownChats.removeAt(0)
+        send(JSONObject().put("type", "chat").put("text", t))
     }
 
     /** Eigen navigatie doorgeven. */
@@ -132,7 +163,9 @@ class Party {
         if (p.key == lastPlaceKey) return
         lastPlaceKey = p.key
         playback = null
-        send(JSONObject().put("type", "nav").put("path", encode(p)))
+        val path = encode(p)
+        lastPath = path
+        send(JSONObject().put("type", "nav").put("path", path))
     }
 
     fun sendPlayback(paused: Boolean, timeSec: Double, action: String) {
@@ -163,6 +196,9 @@ class Party {
             val type = msg.optString("type")
             // Van bladeren alleen de laatste plek bewaren (anders kregen de anderen na herverbinden alle tussenstappen)
             if (type == "nav" || type == "stateRequest") queue.removeAll { it.optString("type") == type }
+            // Een paar keer op de knop getikt terwijl de server wakker wordt: alleen de laatste telt
+            // (anders maakte hij de party 2x en kreeg je "code is al in gebruik")
+            if (type == "create" || type == "join") queue.removeAll { it.optString("type") == "create" || it.optString("type") == "join" }
             if (type != "playback" && queue.size < 30) queue.add(msg)
             connect()
         }
@@ -180,7 +216,7 @@ class Party {
                 retry = 0
                 // Na herverbinden: terug in dezelfde party
                 val c = code
-                if (wantRoom && c != null) webSocket.send(JSONObject().put("type", "join").put("code", c).put("name", name).put("cid", clientId).toString())
+                if (wantRoom && c != null) { rejoining = true; sendRejoin() }
                 val q = queue.toList()
                 queue.clear()
                 q.forEach { webSocket.send(it.toString()) }
@@ -201,6 +237,36 @@ class Party {
         })
     }
 
+    private fun sendRejoin() {
+        val c = code ?: return
+        ws?.send(JSONObject().put("type", "join").put("code", c).put("name", name).put("cid", clientId).toString())
+    }
+
+    /**
+     * Terugkomen in de party lukte niet. Is de server herstart, dan kent hij de party niet meer: de host maakt hem
+     * opnieuw met dezelfde code, de anderen proberen het even later weer. Eerst bleef iedereen in een "spookparty"
+     * zitten: de code stond nog op het scherm, maar er kwam niets meer aan.
+     */
+    private fun rejoinFailed(text: String) {
+        val c = code ?: return
+        val gone = text.startsWith("Party niet gevonden")
+        val taken = text.startsWith("Deze code is al in gebruik") // een ander was net iets eerder met opnieuw maken
+        val wait = text.startsWith("Even ")
+        if ((!gone && !taken && !wait) || ++rejoinTries > 8) {
+            leave()
+            error = text
+            notice = text
+            return
+        }
+        restoring = false
+        if (gone && (amHost || rejoinTries >= 3)) {
+            restoring = true
+            ws?.send(JSONObject().put("type", "create").put("name", name).put("cid", clientId).put("code", c).toString())
+            return
+        }
+        main.postDelayed({ if (wantRoom && connected && rejoining) sendRejoin() }, if (wait) 15_000L else 5_000L)
+    }
+
     private fun dropped(w: WebSocket) {
         if (ws !== w) return
         ws = null
@@ -219,15 +285,29 @@ class Party {
                 val st = msg.optJSONObject("state") ?: return
                 code = st.optString("code")
                 pendingCode = null
+                val restored = restoring
+                val wasHostOnly = hostOnly && amHost // alleen als wij zelf de host waren
+                rejoining = false
+                rejoinTries = 0
+                restoring = false
                 applyMembers(st.optJSONArray("members"), st.optBoolean("hostOnly"))
                 playback = st.optJSONObject("playback")?.also { it.put("updatedAt", System.currentTimeMillis()) }
                 val path = st.optString("path", "")
-                if (path.isNotBlank() && path != "null") decode(path)?.let { p -> lastPlaceKey = p.key; onPlace?.invoke(p) }
+                if (path.isNotBlank() && path != "null") {
+                    lastPath = path
+                    decode(path)?.let { p -> lastPlaceKey = p.key; onPlace?.invoke(p) }
+                } else if (restored) {
+                    // Party opnieuw gemaakt: de server weer vertellen waar we waren
+                    lastPath?.let { send(JSONObject().put("type", "nav").put("path", it)) }
+                    if (wasHostOnly) changeHostOnly(true)
+                }
             }
             "members" -> applyMembers(msg.optJSONArray("members"), msg.optBoolean("hostOnly"))
             "notice" -> notice = msg.optString("text")
             "error" -> {
-                error = msg.optString("text")
+                val text = msg.optString("text")
+                if (rejoining && code != null) { rejoinFailed(text); return }
+                error = text
                 if (code == null) {
                     wantRoom = false
                     queue.clear()
@@ -240,11 +320,12 @@ class Party {
                 }
             }
             // Weg uit de party (zelf, of door de host verwijderd): niet automatisch opnieuw meedoen
-            "left" -> { wantRoom = false; code = null; members.clear(); playback = null; lastPlaceKey = null }
+            "left" -> { wantRoom = false; code = null; members.clear(); playback = null; lastPlaceKey = null; forget(); chat.clear(); error?.let { notice = it } }
             "nav" -> {
                 val p = decode(msg.optString("path")) ?: return
                 playback = null
                 lastPlaceKey = p.key
+                lastPath = msg.optString("path")
                 notice = "${msg.optString("by", "Iemand")} koos: " + label(p)
                 onPlace?.invoke(p)
             }
@@ -260,9 +341,10 @@ class Party {
                 playback?.let { onPlayback?.invoke(it.optBoolean("paused"), it.optDouble("time"), "join", null) }
             }
             "chat" -> {
-                chat.add("${msg.optString("by").take(24)}: ${msg.optString("text").take(300)}")
+                val mine = msg.optString("by") == name.trim().take(24) && ownChats.remove(msg.optString("text"))
+                chat.add((if (mine) "Jij" else msg.optString("by").take(24)) + ": " + msg.optString("text").take(300))
                 while (chat.size > 200) chat.removeAt(0) // niet eindeloos bewaren
-                notice = "💬 ${msg.optString("by")}: ${msg.optString("text")}"
+                if (!mine) notice = "💬 ${msg.optString("by")}: ${msg.optString("text")}"
             }
         }
     }

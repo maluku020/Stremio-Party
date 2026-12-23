@@ -130,6 +130,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     var stalled by remember { mutableStateOf(false) }
     var nextBusy by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
+    var playAsked by remember { mutableStateOf(false) }
     val next = info.next
     val party = app.party
     val suppressUntil = remember { longArrayOf(0L) }
@@ -242,6 +243,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 ?: list.firstOrNull { it.quality == stream.quality }
                 ?: list.firstOrNull()
             val nextInfo = info.copy(videoId = videoId, label = label)
+            nav.updateStreamsBelow(nextInfo)
             if (pick != null) nav.replace(Screen.Player(pick, nextInfo)) else nav.replace(Screen.Streams(nextInfo))
         }
     }
@@ -318,6 +320,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             if (!subsJob.isCompleted) subsJob.cancel()
             if (url == null) { error = "Deze bron heeft geen link."; return@LaunchedEffect }
             vlc.play(url, resume, subs.map { it.second }, info.label)
+            playAsked = true
             if (resume > 0) notice = "Verder vanaf " + formatTime(resume)
             val langs = listOf("nl" to "NL", "en" to "EN", "es" to "ES").filter { (c, _) -> subs.any { it.first.lang == c } }.joinToString(", ") { it.second }
             notice = (notice?.let { "$it · " } ?: "") + if (langs.isEmpty()) "Geen losse ondertitels gevonden" else "Ondertitels gevonden: $langs"
@@ -369,7 +372,9 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             if (next != null) playNext()
         }
     }
-    LaunchedEffect(vlc.error) { vlc.error?.let { if (started || torrent == null) error = it } }
+    // Pas naar VLC-fouten kijken als DEZE film aan VLC gegeven is: eerst gaf de fout van de vorige bron
+    // meteen weer een foutmelding bij de nieuwe bron, en een fout vóór het eerste beeld liet hem eeuwig laden.
+    LaunchedEffect(vlc.error, playAsked) { if (playAsked) vlc.error?.let { error = it } }
     // Mac: VLC-venster zelf gesloten → terug naar de app
     val startClosed = remember { vlc.closedByUser }
     LaunchedEffect(vlc.closedByUser) { if (vlc.closedByUser > startClosed) nav.back() }
@@ -390,7 +395,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     LaunchedEffect(party.code, party.connected) {
         if (party.active && party.connected && party.canControl) {
             party.sendPlace(PartyPlace.Player(stream, info, emptyList()))
-            if (started) party.sendPlayback(vlc.isPaused(), vlc.position() / 1000.0, "sync")
+            // Alleen als de groep nog geen tijd heeft: na een korte storing trok je anders iedereen naar jouw (oude) plek
+            if (started && party.groupTime() == null) party.sendPlayback(vlc.isPaused(), vlc.position() / 1000.0, "sync")
         }
     }
 
@@ -533,7 +539,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 }
                 when (p) {
                     "episodes" -> EpisodesPanel(meta, info.videoId) { v -> panel = null; playEpisode(v.id, "${info.name} · ${v.label}") }
-                    "sources" -> SourcesPanel(info, video, stream) { s -> panel = null; if (s !== stream) nav.replace(Screen.Player(s, info)) }
+                    "sources" -> SourcesPanel(info, video, stream) { s -> panel = null; if (s != stream || error != null || stalled) nav.replace(Screen.Player(s, info, attempt = System.nanoTime())) }
                     "subs" -> TrackPanel("Kies ondertitels", { vlc.subtitleTracks() }, { vlc.subtitleTrack() }) { vlc.setSubtitleTrack(it) }
                     "audio" -> {
                         TrackPanel("Geluidssporen", { vlc.audioTracks() }, { vlc.audioTrack() }) { vlc.setAudioTrack(it) }

@@ -92,6 +92,8 @@ class TorrentEngine(ctx: Context) {
     ): TorrentStream = withContext(Dispatchers.IO) {
         stop()
         val gen = generation
+        // Een afgebroken race liet zijn bronnen als "verloren" staan: dezelfde bron daarna los kiezen gaf dan meteen "Race verloren"
+        aborted.clear()
         val s = session()
         val st = prepare(s, infoHash, fileIdx, trackers, File(dir, infoHash).apply { mkdirs() }, status, true, gen)
         // Intussen weggegaan uit de speler? Dan niet alsnog op de achtergrond doorgaan met downloaden.
@@ -133,7 +135,7 @@ class TorrentEngine(ctx: Context) {
             Thread {
                 try {
                     val st = prepare(s, c.first, c.second, c.third, File(dir, c.first).apply { mkdirs() }, {}, i == 0, gen)
-                    val drop = synchronized(lock) { if (c.first in aborted) true else { streams[i] = st; false } }
+                    val drop = synchronized(lock) { if (c.first in aborted || gen != generation) true else { streams[i] = st; false } }
                     if (drop) dropStream(s, st, c.first)
                 } catch (e: Exception) {
                     synchronized(lock) { failed[i] = true }
@@ -154,7 +156,11 @@ class TorrentEngine(ctx: Context) {
                 throw IOException("Gestopt")
             }
             if (synchronized(lock) { failed.all { it } }) throw IOException("Geen van de bronnen kwam op gang. Probeer een andere bron.")
-            if (waited > 120_000) throw IOException("Na 2 minuten had geen enkele bron het begin van de film binnen.")
+            if (waited > 120_000) {
+                // Opgeven: ook echt stoppen, anders bleven alle bronnen op de achtergrond doorladen
+                cands.forEachIndexed { i, c -> synchronized(lock) { aborted += c.first; streams[i] }?.let { dropStream(s, it, c.first) } }
+                throw IOException("Na 2 minuten had geen enkele bron het begin van de film binnen.")
+            }
             status("🏁 Race: " + cands.indices.joinToString(" · ") { i ->
                 val (f, st) = synchronized(lock) { failed[i] to streams[i] }
                 when {
@@ -178,11 +184,15 @@ class TorrentEngine(ctx: Context) {
         winner to win
     }
 
+    /** Hoe vaak elke bron gestart is (om bij het opruimen te zien of hij opnieuw in gebruik is). */
+    private val uses = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     private fun dropStream(s: SessionManager, st: TorrentStream, hash: String) {
         st.closed = true
         runCatching { s.remove(st.handle) }
         runCatching { st.close() }
-        Thread { Thread.sleep(1500); runCatching { File(dir, hash).deleteRecursively() } }.start()
+        // Alleen weggooien als dezelfde bron intussen niet opnieuw gestart is (anders verdween het bestand van de nieuwe film)
+        Thread { Thread.sleep(1500); if (uses[hash] == st.useNo) runCatching { File(dir, hash).deleteRecursively() } }.start()
     }
 
     /** Eén bron voorbereiden: info ophalen, bestand kiezen, prioriteiten zetten en starten. Blokkeert. */
@@ -197,6 +207,7 @@ class TorrentEngine(ctx: Context) {
         gen: Int,
     ): TorrentStream {
         val dir = saveDir
+        val useNo = synchronized(uses) { ((uses[infoHash] ?: 0) + 1).also { uses[infoHash] = it } }
         val magnet = buildString {
             append("magnet:?xt=urn:btih:").append(infoHash)
             // Trackers van de add-on + bekende openbare trackers: sneller deelnemers vinden
@@ -284,6 +295,7 @@ class TorrentEngine(ctx: Context) {
             numPieces = ti.numPieces(),
             name = fs.fileName(idx),
         )
+        stream.useNo = useNo
         // Begin en eind van het bestand eerst (daar staat de info die de speler nodig heeft)
         stream.prioritize(0)
         th.resume() // pas nu starten: de prioriteiten staan goed, dus de rij vult zich meteen met de juiste stukken
@@ -348,6 +360,7 @@ class TorrentStream(
     val name: String,
 ) {
     @Volatile var closed = false
+    @Volatile var useNo = 0
     private var raf: RandomAccessFile? = null
     private var lastPiece = -1
 
@@ -361,6 +374,12 @@ class TorrentStream(
     @Volatile var dbgFirstPieceMs = -1L
 
     private fun pieceAt(pos: Long): Int = ((fileOffset + pos) / pieceLength).toInt().coerceIn(0, numPieces - 1)
+
+    // Eerste en laatste stuk van ONS bestand. In een seizoenspakket is dat maar een klein deel van de torrent:
+    // eerst haalde hij aan het eind ook stukken van de volgende aflevering binnen, en telde het lezen van de
+    // inhoudsopgave (eind van het bestand) als spoelen.
+    private val firstOfFile = pieceAt(0)
+    private val lastOfFile = pieceAt(size - 1)
 
     /** Aantal keer dat de speler al iets gelezen heeft: in het begin kleine vensters (snel eerste beeld), daarna ruim. */
     @Volatile private var started = false
@@ -382,7 +401,7 @@ class TorrentStream(
         val w = window()
         for (i in 0 until w) {
             val p = oldFirst + i
-            if (p >= numPieces) break
+            if (p > lastOfFile) break
             if (p in newFirst until newFirst + w) continue
             if (!handle.havePiece(p)) handle.piecePriority(p, Priority.LOW)
         }
@@ -397,14 +416,14 @@ class TorrentStream(
                 handle.piecePriority(first, Priority.TOP_PRIORITY)
                 handle.setPieceDeadline(first, 0)
             }
-            if (first + 1 < numPieces && !handle.havePiece(first + 1)) handle.piecePriority(first + 1, Priority.TOP_PRIORITY)
+            if (first + 1 <= lastOfFile && !handle.havePiece(first + 1)) handle.piecePriority(first + 1, Priority.TOP_PRIORITY)
             return
         }
         // Beeld loopt: ruim vooruit, met deadlines die ver genoeg uit elkaar liggen
         val window = window()
         for (i in 0 until window) {
             val p = first + i
-            if (p >= numPieces) break
+            if (p > lastOfFile) break
             if (!handle.havePiece(p)) {
                 handle.piecePriority(p, Priority.TOP_PRIORITY)
                 handle.setPieceDeadline(p, if (i == 0) 0 else 1000 + i * 700)
@@ -445,6 +464,7 @@ class TorrentStream(
         val piece = pieceAt(pos)
 
         synchronized(this) {
+            if (closed) throw IOException("Gestopt") // niets meer vragen aan een torrent die al weg is
             // 1) Snel: uit de leesbuffer in het geheugen
             if (cacheStart >= 0 && pos >= cacheStart && pos < cacheStart + cacheLen) {
                 val n = minOf(len.toLong(), cacheStart + cacheLen - pos).toInt()
@@ -455,7 +475,7 @@ class TorrentStream(
             // 2) Stuk nodig dat nog niet in de buffer zit
             if (piece != lastPiece) {
                 // Echt gesprongen (spoelen)? Oude voorrang wissen. Begin/eind van het bestand lezen is geen spoelen.
-                val nearEdge = piece < 8 || piece > numPieces - 14
+                val nearEdge = piece < firstOfFile + 8 || piece > lastOfFile - 13
                 if (!nearEdge && lastPiece >= 0 && (piece < lastPiece || piece > lastPiece + 2)) {
                     handle.clearPieceDeadlines()
                     dropOldWindow(lastPiece, piece)

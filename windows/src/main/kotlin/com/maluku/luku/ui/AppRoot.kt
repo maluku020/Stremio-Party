@@ -57,7 +57,10 @@ sealed class Screen {
     ) : Screen()
     data class Detail(val type: String, val id: String) : Screen()
     data class Streams(val info: PlayInfo) : Screen()
-    data class Player(val stream: StreamItem, val info: PlayInfo, val race: List<StreamItem> = emptyList()) : Screen()
+    data class Player(val stream: StreamItem, val info: PlayInfo, val race: List<StreamItem> = emptyList(),
+        /** Ander nummer = speler opnieuw starten, ook met dezelfde bron. */
+        val attempt: Long = 0L,
+    ) : Screen()
 }
 
 class Nav(start: Screen) {
@@ -67,6 +70,12 @@ class Nav(start: Screen) {
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
     fun reset(s: Screen) { stack.clear(); stack.add(s) }
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
+    /** Bij een andere aflevering: ook het bronnenscherm eronder bijwerken (Terug ging eerst naar de vorige aflevering). */
+    fun updateStreamsBelow(info: PlayInfo) {
+        val i = stack.lastIndex - 1
+        val below = stack.getOrNull(i) as? Screen.Streams ?: return
+        if (below.info.metaId == info.metaId) stack[i] = Screen.Streams(info)
+    }
 }
 
 @Composable
@@ -134,7 +143,7 @@ fun AppRoot() {
                 is Screen.Detail -> DetailScreen(nav, screen.type, screen.id)
                 is Screen.Streams -> StreamsScreen(nav, screen.info)
                 // Andere bron of aflevering = nieuwe speler (anders bleef de oude bron spelen)
-                is Screen.Player -> androidx.compose.runtime.key(screen.stream, screen.info.videoId) {
+                is Screen.Player -> androidx.compose.runtime.key(screen.stream, screen.info.videoId, screen.attempt) {
                     PlayerScreen(nav, screen.stream, screen.info, screen.race)
                 }
             }

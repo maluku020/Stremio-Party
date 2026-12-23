@@ -71,10 +71,15 @@ class StremioRepo(private val prefs: Prefs) {
             // Zonder account: Cinemeta (catalogus + info)
             list.put(JSONObject().put("transportUrl", CINEMETA).put("manifest", Net.getJson(CINEMETA)))
         }
-        // Zelf toegevoegde add-ons
+        // Zelf toegevoegde add-ons. Even geen antwoord? Dan de vorige versie houden
+        // (anders was bijv. Torrentio weg, en dus alle bronnen, tot de volgende keer vernieuwen).
+        val before = runCatching { JSONArray(prefs.addonCache ?: "[]") }.getOrDefault(JSONArray())
         for (url in prefs.extraAddons) {
             if ((0 until list.length()).any { list.getJSONObject(it).optString("transportUrl") == url }) continue
-            runCatching { list.put(JSONObject().put("transportUrl", url).put("manifest", Net.getJson(url))) }
+            val fresh = withTimeoutOrNull(10_000) { runCatching { Net.getJson(url) }.getOrNull() }
+            if (fresh != null) list.put(JSONObject().put("transportUrl", url).put("manifest", fresh))
+            else (0 until before.length()).mapNotNull { before.optJSONObject(it) }
+                .firstOrNull { it.optString("transportUrl") == url }?.let { list.put(it) }
         }
         prefs.addonCache = list.toString()
         addons = parseCollection(list)

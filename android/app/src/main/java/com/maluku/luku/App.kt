@@ -35,6 +35,7 @@ class App : Application(), coil.ImageLoaderFactory {
         library = Library(this, stremio)
         stremio.loadCached()
         torrents.warmUp()
+        party.wake()
     }
 
     companion object {

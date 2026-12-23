@@ -52,6 +52,7 @@ fun main(args: Array<String>) {
     NativeLib.prepare()
     val app = App.instance
     app.torrents.warmUp()
+    app.party.wake()
     com.maluku.luku.torrent.MacSignals.check("na start torrent-motor")
     com.maluku.luku.torrent.MacSignals.startWatching()
     application {

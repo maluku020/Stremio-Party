@@ -36,6 +36,9 @@ fun PartyScreen(nav: Nav) {
     var ownCode by remember { mutableStateOf("") }
     var chatText by remember { mutableStateOf("") }
 
+    // Server alvast wakker maken terwijl je je naam of code typt
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (!party.active) party.wake() }
+
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = bottomSpace())) {
         item { ScreenTitle("Samen kijken") }
         if (!party.active) {

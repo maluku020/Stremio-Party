@@ -140,6 +140,9 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     val loadedOnce = remember { booleanArrayOf(false) }
     val lastOwnAction = remember { longArrayOf(0L) }
     val lastGroupCommand = remember { longArrayOf(0L) }
+    // App niet in beeld (Home-knop)? Dan niet spelen, niets van de party uitvoeren en niets doorsturen.
+    val away = remember { booleanArrayOf(false) }
+    val playOnReturn = remember { booleanArrayOf(false) }
 
     // ---- Bediening (Nuvio-stijl) ----
     var controls by remember { mutableStateOf(true) }
@@ -170,6 +173,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
 
     /** Opdracht van de groep uitvoeren (pauze/play/spoelen). */
     fun applyGroup(paused: Boolean, time: Double, action: String, by: String?) {
+        if (away[0]) return // bij terugkomen halen we de groep weer in
         if (player.duration == C.TIME_UNSET) return // video nog niet geladen; gebeurt zodra hij klaar is
         // Onmogelijke tijd (NaN of voorbij het einde) negeren: anders sprong iedereen naar het einde / volgende aflevering
         if (time.isNaN() || time < 0 || time * 1000 > player.duration + 5_000) return
@@ -229,6 +233,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 ?: list.firstOrNull { it.quality == stream.quality }
                 ?: list.firstOrNull()
             val nextInfo = info.copy(videoId = videoId, label = label)
+            nav.updateStreamsBelow(nextInfo)
             if (pick != null) nav.replace(Screen.Player(pick, nextInfo)) else nav.replace(Screen.Streams(nextInfo))
         }
     }
@@ -257,7 +262,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                     loadedOnce[0] = true
                     ready = true
                     // Samen kijken: meteen naar de plek van de groep, of als eerste de plek doorgeven
-                    if (party.active) {
+                    if (party.active && !away[0]) {
                         val g = party.groupTime()
                         if (g != null) applyGroup(g.first, g.second, "join", null)
                         else if (party.canControl) party.sendPlayback(false, player.currentPosition / 1000.0, "sync")
@@ -301,8 +306,18 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START && away[0]) {
+                away[0] = false
+                // Terug in de app: de party inhalen, of een film starten die nog aan het laden was toen je wegging
+                val g = if (party.active) party.groupTime() else null
+                if (g != null) applyGroup(g.first, g.second, "join", null)
+                else if (playOnReturn[0]) { suppressUntil[0] = System.currentTimeMillis() + 1500; player.playWhenReady = true }
+                playOnReturn[0] = false
+            }
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                away[0] = true
                 if (player.playWhenReady) {
+                    if (!loadedOnce[0]) playOnReturn[0] = true // was nog aan het laden: straks gewoon beginnen
                     suppressUntil[0] = System.currentTimeMillis() + 1500 // niet doorsturen naar de party
                     player.playWhenReady = false
                 }
@@ -368,6 +383,12 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             if (!subsJob.isCompleted) subsJob.cancel()
             stage = "speler gestart (${subs.size} ondertitels)"
             Players.play(player, t, stream.url, subs, resume)
+            if (away[0]) {
+                // App verlaten tijdens het laden: niet op de achtergrond met geluid beginnen
+                suppressUntil[0] = System.currentTimeMillis() + 1500
+                player.playWhenReady = false
+                playOnReturn[0] = true
+            }
             if (resume > 0) notice = "Verder vanaf " + formatTime(resume)
             val langs = listOf("nl" to "NL", "en" to "EN", "es" to "ES").filter { (c, _) -> subs.any { it.lang == c } }.joinToString(", ") { it.second }
             notice = (notice?.let { "$it · " } ?: "") + if (langs.isEmpty()) "Geen losse ondertitels gevonden" else "Ondertitels gevonden: $langs"
@@ -388,7 +409,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             val d = player.duration
             showNext = next != null && d != C.TIME_UNSET && d > 0 && d - player.currentPosition < 90_000
             // Host geeft elke 5 s door waar hij is, zodat iedereen gelijk blijft lopen
-            if (party.active && party.amHost && tick % 5 == 4 && loadedOnce[0] && player.playbackState == Player.STATE_READY &&
+            if (party.active && party.amHost && !away[0] && tick % 5 == 4 && loadedOnce[0] && player.playbackState == Player.STATE_READY &&
                 System.currentTimeMillis() > suppressUntil[0] && System.currentTimeMillis() - lastGroupCommand[0] > 8000 &&
                 System.currentTimeMillis() - lastOwnAction[0] > 3000
             ) party.sendPlayback(!player.playWhenReady, player.currentPosition / 1000.0, "sync")
@@ -445,7 +466,8 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     LaunchedEffect(party.code, party.connected) {
         if (party.active && party.connected && party.canControl) {
             party.sendPlace(PartyPlace.Player(stream, info, emptyList()))
-            if (ready) party.sendPlayback(!player.playWhenReady, player.currentPosition / 1000.0, "sync")
+            // Alleen als de groep nog geen tijd heeft: na een korte storing trok je anders iedereen naar jouw (oude) plek
+            if (ready && !away[0] && party.groupTime() == null) party.sendPlayback(!player.playWhenReady, player.currentPosition / 1000.0, "sync")
         }
     }
 
@@ -642,7 +664,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
         }
 
         if (error != null) {
-            Problem(error!!) { nav.back() }
+            Problem(error!!) { panel = "sources" } // niet terug: na 'volgende aflevering' kwam je bij de vorige uit
         } else if (stalled) {
             Problem("Deze bron komt niet op gang", "Na 20 seconden is er nog niets binnen. Er delen te weinig mensen deze bron. Kies een bron met meer 👤.") { panel = "sources" }
         }
@@ -676,7 +698,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 }
                 when (p) {
                     "episodes" -> EpisodesPanel(meta, info.videoId) { v -> panel = null; playEpisode(v.id, "${info.name} · ${v.label}") }
-                    "sources" -> SourcesPanel(info, video, stream) { s -> panel = null; if (s !== stream) nav.replace(Screen.Player(s, info)) }
+                    "sources" -> SourcesPanel(info, video, stream) { s -> panel = null; if (s != stream || error != null || stalled) nav.replace(Screen.Player(s, info, attempt = System.nanoTime())) }
                     "subs" -> SubsPanel(player, tracks)
                     "audio" -> AudioPanel(player, tracks, boost) { boost = it }
                     "speed" -> SpeedPanel(speed) { speed = it }

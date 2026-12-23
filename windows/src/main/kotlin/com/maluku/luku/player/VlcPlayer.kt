@@ -183,6 +183,7 @@ class VlcPlayer : MediaEngine {
     override fun stop() {
         playing = false
         frame = null
+        error = null // hoort bij de vorige film
         ctl.execute {
             if (hasMedia) runCatching { mp?.controls()?.stop() }
             hasMedia = false
