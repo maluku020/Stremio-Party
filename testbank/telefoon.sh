@@ -10,6 +10,9 @@ w=[t for t in re.findall(r' (?:text|content-desc)="([^"]+)"',s) if re.search(r'\
 if w: print('ONZIN IN BEELD bij',sys.argv[1],w); sys.exit(1)
 Y
 }
+ziet() { python3 -c "
+import re,html
+s=html.unescape(open('/tmp/u.xml',encoding='utf8').read()); print('   in beeld:',[t[:40] for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"',s)][:45])"; }
 plek() { python3 - "$1" <<'Y'
 import re,sys,html
 s=open('/tmp/u.xml',encoding='utf8').read()
@@ -21,8 +24,8 @@ for m in re.finditer(r'<node [^>]*>',s):
 Y
 }
 tik() { for i in 1 2 3 4 5 6 7 8; do [ -n "$VOOR" ] && adb shell $VOOR; boom; xy=$(plek "$1"); [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; return 0; }; [ -n "$VEEG" ] && adb shell input swipe 500 1700 500 1000 250; sleep 1.5; done
-  echo "NIET GEVONDEN: $1"; adb exec-out screencap -p > $S/mis-$n.png; MIS="$MIS [$1]"; return 1; }
-zie() { for i in $(seq 1 ${2:-10}); do boom; [ -n "$(plek "$1")" ] && return 0; sleep 1.5; done; echo "NIET GEZIEN: $1"; MIS="$MIS [zie $1]"; return 1; }
+  echo "NIET GEVONDEN: $1"; ziet; adb exec-out screencap -p > $S/mis-$n.png; MIS="$MIS [$1]"; return 1; }
+zie() { for i in $(seq 1 ${2:-10}); do boom; [ -n "$(plek "$1")" ] && return 0; sleep 1.5; done; echo "NIET GEZIEN: $1"; ziet; MIS="$MIS [zie $1]"; return 1; }
 terug() { adb shell input keyevent BACK; sleep 1.5; }
 speelt() { adb shell dumpsys audio | grep -A60 'players:' | grep "u/pid:$U/" | grep -c 'state:started'; }
 start() { adb shell am start -W -n $P/com.maluku.luku.MainActivity | grep -E "TotalTime|Error"; sleep 7; }

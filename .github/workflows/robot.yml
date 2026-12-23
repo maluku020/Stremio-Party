@@ -8,7 +8,7 @@ on:
     branches: [controle]
 
 permissions:
-  contents: read
+  contents: write   # alleen voor de foto's van de testbranch (branch robot-fotos)
 
 jobs:
   regels:
@@ -67,6 +67,14 @@ jobs:
           retention-days: 5
           if-no-files-found: ignore
 
+      - name: Foto's op branch robot-schermen (alleen testbranch)
+        if: always() && github.ref == 'refs/heads/controle'
+        run: |
+          mkdir -p /tmp/f && cp -r windows/build/fotos/. /tmp/f/ 2>/dev/null || true
+          cd /tmp/f && git init -q -b robot-schermen && git add -A
+          git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Foto's van de robot" --allow-empty
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-schermen
+
   telefoon:
     name: Nagemaakte telefoon en tv
     runs-on: ubuntu-latest
@@ -106,3 +114,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with: { name: telefoon-fotos, path: /tmp/s, retention-days: 5, if-no-files-found: ignore }
+      - name: Foto's op branch robot-telefoon (alleen testbranch)
+        if: always() && github.ref == 'refs/heads/controle'
+        run: |
+          mkdir -p /tmp/f && cp -r /tmp/s/. /tmp/f/ 2>/dev/null || true
+          cd /tmp/f && git init -q -b robot-telefoon && git add -A
+          git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Foto's van de robot" --allow-empty
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} robot-telefoon
