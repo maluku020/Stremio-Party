@@ -70,7 +70,7 @@ class SchermenTest {
     }
     private fun ComposeUiTest.klik(t: String, heel: Boolean = false) {
         val m = hasClickAction() and (if (heel) hasText(t) or hasContentDescription(t) else hasText(t, substring = true) or hasContentDescription(t, substring = true))
-        tot("knop '$t'", 20) { onAllNodes(m).fetchSemanticsNodes().isNotEmpty() || (scrol() && false) }
+        zoek("knop '$t'") { onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(m).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         stap()
     }
@@ -79,7 +79,12 @@ class SchermenTest {
         onAllNodes(isRoot()).onFirst().performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(width * 0.7f, height * 0.6f)); scroll(n) }
         stap(250); return true
     }
-    private fun ComposeUiTest.zoek(t: String) = tot("'$t' in beeld", 20) { is_(t) || (scrol() && false) }
+    private fun ComposeUiTest.zoek(t: String) = zoek("'$t'") { is_(t) }
+    /** Eerst even wachten (laden), dan naar beneden schuiven, dan weer omhoog. */
+    private fun ComposeUiTest.zoek(wat: String, er: () -> Boolean) {
+        var n = 0
+        tot("$wat in beeld", 40) { if (er()) true else { n++; if (n in 16..40) scrol() else if (n > 40) scrol(-6f); false } }
+    }
     private fun ComposeUiTest.icoon(d: String) { tot("icoon $d", 10) { onAllNodes(hasClickAction() and hasContentDescription(d)).fetchSemanticsNodes().isNotEmpty() }; onAllNodes(hasClickAction() and hasContentDescription(d)).onLast().performSemanticsAction(SemanticsActions.OnClick); stap() }
     private fun ComposeUiTest.terug() { runOnIdle { BackDispatcher.back() }; stap() }
     private fun ComposeUiTest.foto(naam: String) {
@@ -90,12 +95,12 @@ class SchermenTest {
         onAllNodes(SemanticsMatcher("tekst") { SemanticsProperties.Text in it.config }).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
 
     /** Onzin in beeld, en tekst die niet past. */
-    private fun ComposeUiTest.kijk(waar: String, taal: String = I18n.lang) {
+    private fun ComposeUiTest.kijk(waar: String, verzamel: Boolean = false) {
         for (n in onAllNodes(SemanticsMatcher("tekst") { SemanticsProperties.Text in it.config }).fetchSemanticsNodes()) {
             for (t in n.config[SemanticsProperties.Text]) {
                 // (regels uit het foutenboekje mogen een foutsoort noemen)
                 if (ONZIN.containsMatchIn(t.text) && " @ " !in t.text) { foto("ONZIN"); fail("onzin in beeld bij $waar: ${t.text}") }
-                gezien.getOrPut(taal) { sortedSetOf() } += t.text
+                if (verzamel) gezien.getOrPut(I18n.lang) { sortedSetOf() } += t.text
                 val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l)
                 l.firstOrNull()?.let { r ->
                     val breed = (0 until r.lineCount).maxOfOrNull { r.getLineRight(it) - r.getLineLeft(it) } ?: 0f
@@ -140,18 +145,18 @@ class SchermenTest {
         try {
             scherm(b, h) {
                 val w = "$taal ${b}x$h"
-                wacht(T("Verder kijken")); wacht("Qbewaard 1001"); kijk("$w home"); foto("$w-home")
-                icoon(T("Zoeken")); wacht("Qfilm 3"); kijk("$w zoeken"); klik(T("Films"), true); klik(T("Series"), true); wacht("Qserie 1"); kijk("$w ontdekken")
-                onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("iets"); stap(900); wacht("1990"); kijk("$w gezocht"); foto("$w-zoeken")
-                icoon(T("Bibliotheek")); wacht("Qbewaard 1002"); klik("A-Z"); kijk("$w bibliotheek"); foto("$w-bibliotheek")
-                icoon(T("Kalender")); wacht("Qdeel"); kijk("$w kalender"); foto("$w-kalender")
-                icoon(T("Samen")); wacht(T("Jouw naam")); kijk("$w samen"); foto("$w-samen")
-                icoon(T("Profiel")); wacht(T("Taal")); kijk("$w profiel"); foto("$w-profiel"); zoek("Teyfey Luku"); kijk("$w profiel onder"); repeat(6) { scrol(-20f) }
-                klik(T("Add-ons beheren")); wacht("NepTor"); kijk("$w add-ons"); terug()
-                icoon(T("Home")); klik("Qbewaard 5001"); wacht("Qverhaal"); kijk("$w serie"); foto("$w-serie"); repeat(14) { scrol(); stap(80); kijk("$w serie onder") }; foto("$w-serie-onder"); repeat(6) { scrol(-20f) }
-                klik(if (taal == "nl") "Hervat S1 E2" else if (taal == "en") "Resume S1 E2" else "Reanudar T1 E2"); wacht("Qbestand"); kijk("$w bronnen"); foto("$w-bronnen")
-                klik("720p"); wacht("Qweg"); kijk("$w bronnen 720"); terug(); terug()
-                klik("Qbewaard 1001"); wacht("Qverhaal"); kijk("$w film"); foto("$w-film"); terug()
+                wacht(T("Verder kijken")); wacht("Qbewaard 1001"); kijk("$w home", true); foto("$w-home")
+                icoon(T("Zoeken")); wacht("Qfilm 3"); kijk("$w zoeken", true); klik(T("Films"), true); klik(T("Series"), true); wacht("Qserie 1"); kijk("$w ontdekken", true)
+                onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("iets"); stap(900); wacht("1990"); kijk("$w gezocht", true); foto("$w-zoeken")
+                icoon(T("Bibliotheek")); wacht("Qbewaard 1002"); klik("A-Z"); kijk("$w bibliotheek", true); foto("$w-bibliotheek")
+                icoon(T("Kalender")); wacht("Qdeel"); kijk("$w kalender", true); foto("$w-kalender")
+                icoon(T("Samen")); wacht(T("Jouw naam")); kijk("$w samen", true); foto("$w-samen")
+                icoon(T("Profiel")); wacht(T("Taal")); kijk("$w profiel", true); foto("$w-profiel"); zoek("Teyfey Luku"); kijk("$w profiel onder", true); repeat(6) { scrol(-20f) }
+                klik(T("Add-ons beheren")); wacht("NepTor"); kijk("$w add-ons", true); terug()
+                icoon(T("Home")); klik("Qbewaard 5001"); wacht("Qverhaal"); kijk("$w serie", true); foto("$w-serie"); repeat(14) { scrol(); stap(80); kijk("$w serie onder", true) }; foto("$w-serie-onder"); repeat(6) { scrol(-20f) }
+                klik(if (taal == "nl") "Hervat S1 E2" else if (taal == "en") "Resume S1 E2" else "Reanudar T1 E2"); zoek("Qbestand"); kijk("$w bronnen", true); foto("$w-bronnen")
+                klik("720p"); zoek("Qweg"); kijk("$w bronnen 720", true); terug(); terug()
+                klik("Qbewaard 1001"); wacht("Qverhaal"); kijk("$w film", true); foto("$w-film"); terug()
             }
         } finally { Vorm.tv = true }
     }
@@ -221,9 +226,10 @@ class SchermenTest {
         login("ok")
         scherm(1280, 800) {
             wacht("Verder kijken"); klik("Qbewaard 5001"); klik("Afspelen S1 E1".takeIf { is_(it) } ?: "Hervat S1 E2"); wacht("Qbestand")
-            klik("720p"); wacht("Qweg"); klik("Qweg"); wacht("Andere bron kiezen", 40); kijk("kapotte bron"); foto("speler-kapot"); assertTrue("na een kapotte bron versprongen naar een andere aflevering: " + teksten(), is_("S1 E1") || is_("S1 E2"))
+            klik("720p"); wacht("Qweg"); klik("Qweg"); wacht("Andere bron kiezen", 40); kijk("kapotte bron"); foto("speler-kapot")
             // Eerst gaf elke volgende bron ook meteen een fout
             klik("Andere bron kiezen"); wacht("1080p"); klik("1080p"); wacht("Qbestand"); klik("Qbestand")
+            tot("nog steeds dezelfde aflevering na een kapotte bron", 10) { is_("S1 E1") || is_("S1 E2") }
             tot("beeld na een kapotte bron", 40) { app.vlc.playing && app.vlc.position() > 0 }; assertFalse(is_("Andere bron kiezen")); foto("speler")
             val p0 = app.vlc.position(); runOnIdle { app.vlc.seekTo(p0 + 20_000) }; tot("spoelen", 15) { app.vlc.position() >= p0 + 18_000 }
             kijk("speler")

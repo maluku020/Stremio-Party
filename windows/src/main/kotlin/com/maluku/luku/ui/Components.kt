@@ -55,6 +55,9 @@ object Vorm { @Volatile var tv = true }
 @Composable
 fun isTv(): Boolean = Vorm.tv // Mac/Windows: brede tv-indeling (menu links, grote posters)
 
+/** Fout als gewone zin (geen technische of Engelse tekst van het systeem). */
+fun foutTekst(e: Throwable): String = com.maluku.luku.data.ErrorLog.uitleg(e).replaceFirstChar { it.uppercase() }
+
 /** Klikbaar met vinger én afstandsbediening: witte rand en iets groter als hij geselecteerd is. */
 @Composable
 fun Modifier.tv(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): Modifier {

@@ -51,7 +51,7 @@ object Net {
         return withContext(Dispatchers.IO) {
             res.use {
                 if (!it.isSuccessful) throw IOException("HTTP ${it.code} bij ${shortUrl(url)}")
-                JSONObject(it.body?.string() ?: "{}")
+                lees(it.body?.string())
             }
         }
     }
@@ -75,9 +75,16 @@ object Net {
             res.use {
                 val text = it.body?.string() ?: "{}"
                 if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
-                JSONObject(text)
+                lees(text)
             }
         }
+    }
+
+    /** Onleesbaar of leeg antwoord: gewone zin in plaats van computertaal. */
+    private fun lees(text: String?): JSONObject = try {
+        JSONObject(text ?: "{}")
+    } catch (e: org.json.JSONException) {
+        throw IOException("antwoord was niet te lezen")
     }
 
     private fun shortUrl(url: String) = url.substringAfter("://").substringBefore("/")

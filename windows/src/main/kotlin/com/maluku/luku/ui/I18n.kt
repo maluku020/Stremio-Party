@@ -148,6 +148,11 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
     "Spatie = pauze · ←/→ = 10 s · ↑/↓ = volume · F = volledig scherm · M = geluid · Esc = terug" to
         ("Space = pause · ←/→ = 10 s · ↑/↓ = volume · F = full screen · M = sound · Esc = back" to "Espacio = pausa · ←/→ = 10 s · ↑/↓ = volumen · F = pantalla completa · M = sonido · Esc = atrás"),
     // foutmeldingen
+    "Antwoord was niet te lezen" to ("The answer couldn't be read" to "No se pudo leer la respuesta"),
+    "Beveiligde verbinding mislukt" to ("Secure connection failed" to "Falló la conexión segura"),
+    "Verbinding mislukt of verbroken" to ("Connection failed or lost" to "Conexión fallida o perdida"),
+    "Geen internet, of het adres bestaat niet" to ("No internet, or the address doesn't exist" to "Sin internet, o la dirección no existe"),
+    "Te traag, geen antwoord op tijd" to ("Too slow, no answer in time" to "Demasiado lento, sin respuesta a tiempo"),
     "Deze bron speelt niet af. Kies een andere bron." to ("This source won't play. Pick another source." to "Esta fuente no se reproduce. Elige otra fuente."),
     "Geen informatie gevonden" to ("No information found" to "No se encontró información"),
     "te traag, geen antwoord op tijd" to ("too slow, no answer in time" to "demasiado lento, sin respuesta a tiempo"),

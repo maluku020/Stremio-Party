@@ -106,7 +106,7 @@ fun LoginScreen(onDone: () -> Unit) {
                 app.stremio.refreshAddons()
                 onDone()
             } catch (e: Exception) {
-                error = e.message ?: "Inloggen mislukt"
+                error = foutTekst(e)
             } finally {
                 busy = false
             }
@@ -182,7 +182,7 @@ fun HomeScreen(nav: Nav) {
             catalogs = app.stremio.homeCatalogs()
             error = null
         } catch (e: Exception) {
-            if (catalogs.isEmpty()) error = e.message
+            if (catalogs.isEmpty()) error = foutTekst(e)
         }
         loaded = true
     }
@@ -630,7 +630,7 @@ fun AddonsScreen(nav: Nav) {
                             addonUrl = ""
                             "Toegevoegd ✓"
                         } catch (e: Exception) {
-                            "Lukt niet: ${e.message}"
+                            "Lukt niet: ${foutTekst(e)}"
                         }
                     }
                 }
@@ -639,7 +639,7 @@ fun AddonsScreen(nav: Nav) {
                         msg = try {
                             app.stremio.refreshAddons(); addons = app.stremio.addons; "Vernieuwd ✓"
                         } catch (e: Exception) {
-                            "Lukt niet: ${e.message}"
+                            "Lukt niet: ${foutTekst(e)}"
                         }
                     }
                 }

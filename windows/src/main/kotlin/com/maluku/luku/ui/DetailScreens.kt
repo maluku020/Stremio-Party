@@ -74,7 +74,7 @@ fun DetailScreen(nav: Nav, type: String, id: String) {
         try {
             meta = app.stremio.meta(type, id)
         } catch (e: Exception) {
-            if (meta == null) error = e.message ?: "Kon de informatie niet laden"
+            if (meta == null) error = foutTekst(e)
         }
     }
 
@@ -562,7 +562,7 @@ fun QualityTabs(groups: List<Pair<String, List<StreamItem>>>, selected: String?,
     ) {
         items(groups.size) { i ->
             val (q, list) = groups[i]
-            Chip("$q  ${list.size}", q == selected) { onPick(q) }
+            Chip("${tr(q)}  ${list.size}", q == selected) { onPick(q) }
         }
     }
 }

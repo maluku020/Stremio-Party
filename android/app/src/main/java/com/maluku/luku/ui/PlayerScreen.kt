@@ -396,7 +396,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             val langs = listOf("nl" to "NL", "en" to "EN", "es" to "ES").filter { (c, _) -> subs.any { it.lang == c } }.joinToString(", ") { it.second }
             notice = (notice?.let { "$it · " } ?: "") + if (langs.isEmpty()) "Geen losse ondertitels gevonden" else "Ondertitels gevonden: $langs"
         } catch (e: Exception) {
-            error = e.message ?: "Starten mislukt"
+            error = foutTekst(e)
         }
     }
 

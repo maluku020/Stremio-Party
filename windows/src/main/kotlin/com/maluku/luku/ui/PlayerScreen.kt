@@ -328,7 +328,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             notice = (notice?.let { "$it · " } ?: "") + if (langs.isEmpty()) "Geen losse ondertitels gevonden" else "Ondertitels gevonden: $langs"
             poke()
         } catch (e: Exception) {
-            error = e.message ?: "Starten mislukt"
+            error = foutTekst(e)
         }
     }
 
