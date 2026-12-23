@@ -287,7 +287,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
             }
 
             override fun onPlayerError(e: PlaybackException) {
-                com.maluku.luku.data.ErrorLog.add("Speler", "${e.errorCodeName} ${e.cause?.javaClass?.simpleName.orEmpty()}")
+                com.maluku.luku.data.ErrorLog.add("Speler", e.errorCodeName)
                 error = "Afspelen mislukt: " + spelerFout(e)
             }
         }

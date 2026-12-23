@@ -19,6 +19,7 @@ jobs:
   # Eerst de controle-robot. Is hij rood, dan wordt er niets gebouwd en blijft de vorige versie online.
   robot:
     uses: ./.github/workflows/robot.yml
+    with: { telefoon: false }
 
   mac:
     needs: robot

@@ -3,6 +3,8 @@ name: Controle-robot
 # Gebruikt nooit echt internet voor de tests: alles komt van een nep-aanbieder (testbank/nep.py) en een eigen party-server.
 on:
   workflow_call:
+    inputs:
+      telefoon: { type: boolean, default: true, description: Ook de nagemaakte telefoon (alleen nodig voor Android) }
   workflow_dispatch:   # met de hand; bij android/ en windows/ start de bouw hem zelf
   push:
     branches: [controle]   # testbranch: hier eerst proberen, dan pas naar development
@@ -77,6 +79,7 @@ jobs:
 
   telefoon:
     name: Nagemaakte telefoon en tv
+    if: ${{ github.ref == 'refs/heads/controle' || inputs.telefoon || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

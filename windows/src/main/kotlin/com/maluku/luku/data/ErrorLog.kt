@@ -37,6 +37,7 @@ object ErrorLog {
     }
 
     fun add(plek: String, wat: String) {
+        if (wat.startsWith("Gestopt") || wat.startsWith("Race verloren")) return // zelf weggegaan, geen fout
         val tekst = schoon("$plek: $wat")
         synchronized(this) {
             val oud = regels.firstOrNull { it.tekst == tekst } // dezelfde fout: teller omhoog
