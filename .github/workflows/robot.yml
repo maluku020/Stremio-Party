@@ -42,7 +42,12 @@ jobs:
         with: { cache-read-only: false }
       - name: VLC en proefvideo
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q vlc ffmpeg xvfb fonts-noto-core fonts-noto-color-emoji > /dev/null
+          # (de winkel van Ubuntu blijft soms hangen: dan afbreken en opnieuw)
+          for i in 1 2 3 4; do
+            sudo timeout -k 10 240 sh -c 'apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y -q vlc ffmpeg xvfb fonts-noto-core fonts-noto-color-emoji > /dev/null' && break
+            sudo dpkg --configure -a || true; sleep 15
+          done
+          command -v vlc ffmpeg xvfb-run
           ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac /tmp/v.mkv
           cd party-server && npm i --no-save --no-package-lock --silent
       - name: Bouwstenen ophalen (de winkel is soms even te druk, dan opnieuw)

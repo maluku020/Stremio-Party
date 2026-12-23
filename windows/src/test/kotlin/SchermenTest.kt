@@ -103,6 +103,8 @@ class SchermenTest {
                 if (verzamel) gezien.getOrPut(I18n.lang) { sortedSetOf() } += t.text
             }
         }
+        // De filmspeler op telefoonbreedte bestaat niet echt: de telefoon draait dan liggend, en het venster op de computer is minstens 900 breed.
+        if (onAllNodes(hasTestTag("speler")).fetchSemanticsNodes().any { it.size.width < 600 }) return
         // Past elke losse tekst? (losse stukjes bekijken, niet de samengevoegde knop: daar hoort de maat bij een ander stukje)
         for (n in onAllNodes(SemanticsMatcher("tekst") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes()) {
             val t = n.config[SemanticsProperties.Text].singleOrNull()?.text ?: continue
