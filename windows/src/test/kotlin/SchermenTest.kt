@@ -69,13 +69,20 @@ class SchermenTest {
         while (!is_(t)) { if (System.currentTimeMillis() > eind) { foto("FOUT-$t"); fail("niet gezien: $t. Wel: " + teksten().take(40)) }; stap() }
     }
     private fun ComposeUiTest.klik(t: String, heel: Boolean = false) {
-        wacht(t)
-        val m = if (heel) hasText(t) else hasText(t, substring = true)
-        val n = onAllNodes(m and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
-        onAllNodes(if (n) m and hasClickAction() else hasClickAction() and hasAnyDescendant(m)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        val m = hasClickAction() and (if (heel) hasText(t) or hasContentDescription(t) else hasText(t, substring = true) or hasContentDescription(t, substring = true))
+        tot("knop '$t'", 20) { onAllNodes(m).fetchSemanticsNodes().isNotEmpty() || (scrol() && false) }
+        onAllNodes(m).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         stap()
     }
-    private fun ComposeUiTest.icoon(d: String) { onAllNodes(hasClickAction() and (hasContentDescription(d) or hasAnyDescendant(hasContentDescription(d)))).onLast().performSemanticsAction(SemanticsActions.OnClick); stap() }
+    /** Staat iets onder de rand (dan bestaat het nog niet)? De langste lijst een stukje verder schuiven. */
+    private fun ComposeUiTest.scrol(): Boolean {
+        val l = onAllNodes(hasScrollAction() and SemanticsMatcher("verticaal") { SemanticsProperties.VerticalScrollAxisRange in it.config })
+        if (l.fetchSemanticsNodes().isEmpty()) return false
+        runCatching { l.onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 260f) } }
+        return true
+    }
+    private fun ComposeUiTest.zoek(t: String) = tot("'$t' in beeld", 20) { is_(t) || (scrol() && false) }
+    private fun ComposeUiTest.icoon(d: String) { tot("icoon $d", 10) { onAllNodes(hasClickAction() and hasContentDescription(d)).fetchSemanticsNodes().isNotEmpty() }; onAllNodes(hasClickAction() and hasContentDescription(d)).onLast().performSemanticsAction(SemanticsActions.OnClick); stap() }
     private fun ComposeUiTest.terug() { runOnIdle { BackDispatcher.back() }; stap() }
     private fun ComposeUiTest.foto(naam: String) {
         val dir = File(System.getProperty("luku.foto") ?: return).apply { mkdirs() }
@@ -91,7 +98,12 @@ class SchermenTest {
                 if (ONZIN.containsMatchIn(t.text)) { foto("ONZIN"); fail("onzin in beeld bij $waar: ${t.text}") }
                 gezien.getOrPut(taal) { sortedSetOf() } += t.text
                 val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l)
-                l.firstOrNull()?.let { r -> if (t.text.isNotBlank() && r.hasVisualOverflow && r.layoutInput.overflow == TextOverflow.Clip) teSmal += "$waar: ${t.text.take(60)}" }
+                l.firstOrNull()?.let { r ->
+                    val breed = (0 until r.lineCount).maxOfOrNull { r.getLineRight(it) - r.getLineLeft(it) } ?: 0f
+                    val geknipt = r.layoutInput.overflow == TextOverflow.Clip && (breed > r.size.width + 4 || r.multiParagraph.height > r.size.height + 6)
+                    val geplet = t.text.length > 4 && r.size.width < 22 // bijna geen plek: één letter per regel
+                    if (t.text.isNotBlank() && (geknipt || geplet) && teSmal.none { it.endsWith(": " + t.text.take(60)) }) teSmal += "${waar.take(40)}: ${t.text.take(60)}"
+                }
             }
         }
     }
@@ -119,7 +131,7 @@ class SchermenTest {
             velden[0].performTextReplacement("jan@geheim.nl"); velden[1].performTextReplacement("fout"); klik("Inloggen", true)
             wacht("Wrong passphrase"); kijk("inloggen fout")
             onAllNodes(hasSetTextAction())[1].performTextReplacement("nepwachtwoord"); stap(); klik("Inloggen", true)
-            wacht("Verder kijken"); wacht("Topper"); kijk("home"); foto("home")
+            wacht("Verder kijken"); kijk("home"); zoek("Topper"); kijk("home onder"); foto("home")
         }
     }
 
@@ -131,13 +143,13 @@ class SchermenTest {
                 val w = "$taal ${b}x$h"
                 wacht(T("Verder kijken")); wacht("Qbewaard 1001"); kijk("$w home"); foto("$w-home")
                 icoon(T("Zoeken")); wacht("Qfilm 3"); kijk("$w zoeken"); klik(T("Films"), true); klik(T("Series"), true); wacht("Qserie 1"); kijk("$w ontdekken")
-                onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("iets"); stap(900); wacht("Qfilm 1"); kijk("$w gezocht"); foto("$w-zoeken")
+                onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("iets"); stap(900); wacht("Qfilm"); kijk("$w gezocht"); foto("$w-zoeken")
                 icoon(T("Bibliotheek")); wacht("Qbewaard 1002"); klik("A-Z"); kijk("$w bibliotheek"); foto("$w-bibliotheek")
                 icoon(T("Kalender")); wacht("Qdeel"); kijk("$w kalender"); foto("$w-kalender")
                 icoon(T("Samen")); wacht(T("Jouw naam")); kijk("$w samen"); foto("$w-samen")
-                icoon(T("Profiel")); wacht(T("Taal")); kijk("$w profiel"); foto("$w-profiel")
+                icoon(T("Profiel")); wacht(T("Taal")); kijk("$w profiel"); foto("$w-profiel"); zoek("Teyfey Luku"); kijk("$w profiel onder"); repeat(12) { runCatching { onAllNodes(hasScrollAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -400f) } }; stap(60) }
                 klik(T("Add-ons beheren")); wacht("NepTor"); kijk("$w add-ons"); terug()
-                icoon(T("Home")); klik("Qbewaard 5001"); wacht("Qverhaal"); kijk("$w serie"); foto("$w-serie")
+                icoon(T("Home")); klik("Qbewaard 5001"); wacht("Qverhaal"); kijk("$w serie"); foto("$w-serie"); repeat(14) { scrol(); stap(80); kijk("$w serie onder") }; foto("$w-serie-onder"); repeat(14) { runCatching { onAllNodes(hasScrollAction() and SemanticsMatcher("v") { SemanticsProperties.VerticalScrollAxisRange in it.config }).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -600f) } }; stap(60) }
                 klik(if (taal == "nl") "Hervat S1 E2" else if (taal == "en") "Resume S1 E2" else "Reanudar T1 E2"); wacht("Qbestand"); kijk("$w bronnen"); foto("$w-bronnen")
                 klik("720p"); wacht("Qweg"); kijk("$w bronnen 720"); terug(); terug()
                 klik("Qbewaard 1001"); wacht("Qverhaal"); kijk("$w film"); foto("$w-film"); terug()

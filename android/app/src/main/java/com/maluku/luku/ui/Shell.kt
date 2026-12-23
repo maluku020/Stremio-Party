@@ -14,6 +14,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -79,7 +81,8 @@ private fun BarItem(t: Tab, on: Boolean, size: Dp, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         if (t == Tab.PROFILE) {
-            Avatar(26.dp, on)
+            // Naam erbij voor de voorleesfunctie (het rondje toont alleen een letter)
+            Box(Modifier.semantics { contentDescription = tr(t.label) }) { Avatar(26.dp, on) }
         } else {
             Icon(t.icon, contentDescription = tr(t.label), tint = if (on) Z.text else Z.dim, modifier = Modifier.size(24.dp))
         }
