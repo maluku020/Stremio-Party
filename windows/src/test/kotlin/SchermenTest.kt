@@ -101,14 +101,16 @@ class SchermenTest {
                 // (regels uit het foutenboekje mogen een foutsoort noemen)
                 if (ONZIN.containsMatchIn(t.text) && " @ " !in t.text) { foto("ONZIN"); fail("onzin in beeld bij $waar: ${t.text}") }
                 if (verzamel) gezien.getOrPut(I18n.lang) { sortedSetOf() } += t.text
-                val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l)
-                l.firstOrNull()?.let { r ->
-                    val breed = (0 until r.lineCount).maxOfOrNull { r.getLineRight(it) - r.getLineLeft(it) } ?: 0f
-                    val geknipt = r.layoutInput.overflow == TextOverflow.Clip && (breed > r.size.width + 4 || r.multiParagraph.height > r.size.height + 6)
-                    val geplet = t.text.length > 4 && r.size.width < 22 // bijna geen plek: één letter per regel
-                    if (t.text.isNotBlank() && (geknipt || geplet) && teSmal.none { it.endsWith(": " + t.text.take(60)) }) teSmal += "${waar.take(40)}: ${t.text.take(60)}"
-                }
             }
+        }
+        // Past elke losse tekst? (losse stukjes bekijken, niet de samengevoegde knop: daar hoort de maat bij een ander stukje)
+        for (n in onAllNodes(SemanticsMatcher("tekst") { SemanticsProperties.Text in it.config }, useUnmergedTree = true).fetchSemanticsNodes()) {
+            val t = n.config[SemanticsProperties.Text].singleOrNull()?.text ?: continue
+            val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l); val r = l.firstOrNull() ?: continue
+            val breed = (0 until r.lineCount).maxOfOrNull { r.getLineRight(it) - r.getLineLeft(it) } ?: 0f
+            val geknipt = r.layoutInput.overflow == TextOverflow.Clip && (breed > r.size.width + 4 || r.multiParagraph.height > r.size.height + 6)
+            val geplet = t.length > 4 && r.size.width < 22 // bijna geen plek: één letter per regel
+            if (t.isNotBlank() && (geknipt || geplet) && teSmal.none { it.endsWith(": " + t.take(60)) }) teSmal += "${waar.take(40)}: ${t.take(60)}"
         }
     }
 
@@ -260,6 +262,13 @@ class SchermenTest {
             for (n in listOf("Stremio-account", "Lijsten", "Film-informatie", "Bronnen", "Ondertitels", "Bibliotheek", "Samen")) assertEquals(n, Lamp.GOED, lamp(n))
             assertEquals("zonder torrent-deel hoort dit rood te zijn, geen crash", Lamp.FOUT, lamp("Torrent-motor"))
             klik("Foutenboekje"); wacht("Boekje kopiëren"); kijk("foutenboekje"); foto("foutenboekje")
+            // QR-code: van het scherm aflezen zoals een telefoon dat doet
+            klik("Toon als QR-code"); wacht("Scan met de camera"); foto("qr")
+            val b = onNodeWithContentDescription("QR-code").captureToImage().toAwtImage()
+            val gelezen = com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(b.width, b.height, b.getRGB(0, 0, b.width, b.height, null, 0, b.width))))).text
+            println("   QR: " + gelezen.replace("\n", " | ")); assertTrue(gelezen, "FOUT Torrent-motor" in gelezen && "BOEKJE" in gelezen); geenGeheimen("QR", gelezen)
+            val vol = QrTekst.tekst(Controle.uit.toList(), List(60) { ErrorLog.Regel(it, 0, "Speler: een lange regel met é en nummer $it") }); assertTrue(vol.toByteArray().size <= QrTekst.MAX_BYTES); QrTekst.blokjes(vol)
+            klik("Sluiten", true)
             geenGeheimen("uitslag", Controle.kopie(true)); assertFalse("geheimenaam" in Controle.kopie(true).lowercase())
             assertTrue(Controle.kopie(true).contains("Bronnen: NepTor: 7"))
             // Server weg: rood, met een nette melding

@@ -21,6 +21,7 @@ dependencies {
     // Nieuwere JNA: oudere versies crashen op Macs met Apple-chip bij terugroepen vanuit VLC
     implementation("net.java.dev.jna:jna:5.17.0")
     implementation("net.java.dev.jna:jna-platform:5.17.0")
+    implementation("com.google.zxing:core:3.5.3") // QR-code van de testuitslag
     // Plaatjes
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")

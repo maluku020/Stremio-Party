@@ -168,20 +168,12 @@ object Controle {
     }
 }
 
-/** Op een tv kun je niets plakken: dan is een foto het handigst. */
-@Composable
-private fun FotoTip() = Text(
-    l3("📷 Op de tv: maak met je telefoon een foto van deze lijst en stuur die naar Claude. Zorg dat je e-mailadres er niet op staat.",
-        "📷 On the TV: take a photo of this list with your phone and send it to Claude. Make sure your email address isn't in it.",
-        "📷 En la tele: haz una foto de esta lista con el móvil y envíala a Claude. Que no salga tu correo electrónico."),
-    color = Z.text, fontSize = 14.sp,
-)
-
 /** Blok op de Profiel-pagina: Test alles + foutenboekje, allebei met een kopieerknop. */
 @Composable
 fun ControleBlok() {
     val clip = LocalClipboardManager.current
     var boekje by remember { mutableStateOf<List<ErrorLog.Regel>?>(null) }
+    var qr by remember { mutableStateOf<String?>(null) }
     var gekopieerd by remember { mutableStateOf("") }
     fun kopieer(metTest: Boolean) {
         gekopieerd = runCatching { clip.setText(AnnotatedString(Controle.kopie(metTest))) }.fold(
@@ -210,7 +202,7 @@ fun ControleBlok() {
                     }
                 }
             }
-            if (!Controle.bezig && opTelevisie()) FotoTip()
+            if (!Controle.bezig && tv) LukuButton("📱  " + l3("Toon als QR-code", "Show as QR code", "Mostrar código QR"), primary = false) { qr = QrTekst.tekst(Controle.uit.toList(), ErrorLog.lijst()) }
             if (!Controle.bezig) LukuButton("📋  " + l3("Uitslag kopiëren", "Copy result", "Copiar resultado"), primary = false) { kopieer(true) }
         }
         Spacer(Modifier.height(6.dp))
@@ -222,10 +214,11 @@ fun ControleBlok() {
             lijst.take(25).forEach { r ->
                 Text("${f.format(java.util.Date(r.laatst))} · ${r.tekst}" + if (r.aantal > 1) "  (${r.aantal}×)" else "", color = Z.dim, fontSize = if (tv) 14.sp else 12.sp, modifier = regel())
             }
-            if (opTelevisie()) FotoTip()
+            if (tv && lijst.isNotEmpty()) LukuButton("📱  " + l3("Toon als QR-code", "Show as QR code", "Mostrar código QR"), primary = false) { qr = QrTekst.tekst(emptyList(), ErrorLog.lijst()) }
             LukuButton("📋  " + l3("Boekje kopiëren", "Copy log", "Copiar registro"), primary = false) { kopieer(false) }
             if (lijst.isNotEmpty()) LukuButton(l3("Boekje leegmaken", "Clear log", "Vaciar registro"), primary = false) { ErrorLog.wis(); boekje = emptyList() }
         }
         if (gekopieerd.isNotEmpty()) Text(gekopieerd, color = Z.good, fontSize = 14.sp)
     }
+    qr?.let { QrVenster(it) { qr = null } }
 }

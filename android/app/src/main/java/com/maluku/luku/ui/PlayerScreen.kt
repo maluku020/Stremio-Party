@@ -446,6 +446,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     }
     LaunchedEffect(controls, ready) { if (tv && controls && ready && panel == null) { delay(50); runCatching { playFocus.requestFocus() } } }
     LaunchedEffect(panel) { panel?.let { lastPanel = it } }
+    LaunchedEffect(buffering, ready) { if (ready && buffering) { delay(8_000); com.maluku.luku.data.ErrorLog.add("Speler", "film stond langer dan 8 tellen stil om te laden") } }
     LaunchedEffect(error) { error?.let { com.maluku.luku.data.ErrorLog.add("Speler", it) } }
     LaunchedEffect(stalled) { if (stalled) com.maluku.luku.data.ErrorLog.add("Speler", "bron komt niet op gang (20 s niets binnen)") }
     // Tv: selectie meteen in het menu zetten als het opent, en terug naar ⏯ als het sluit

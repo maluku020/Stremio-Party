@@ -388,6 +388,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     LaunchedEffect(vlc.closedByUser) { if (vlc.closedByUser > startClosed) nav.back() }
 
     val loading = !started || (vlc.buffering && !vlc.playing)
+    LaunchedEffect(loading, started) { if (started && loading && error == null) { delay(8_000); if (error == null) com.maluku.luku.data.ErrorLog.add("Speler", "film stond langer dan 8 tellen stil om te laden") } }
     LaunchedEffect(notice, loading) {
         if (notice != null && !loading) { delay(6000); notice = null }
     }

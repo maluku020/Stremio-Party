@@ -13,6 +13,3 @@ fun apparaatProeven(): List<Proef> = listOf(
         else Uitslag(Lamp.FOUT, l3("start niet: installeer de app opnieuw", "won't start: install the app again", "no arranca: instala la aplicación de nuevo"))
     },
 )
-
-/** Echte tv (Chromecast), dus zonder iets om in te plakken. */
-fun opTelevisie(): Boolean = false

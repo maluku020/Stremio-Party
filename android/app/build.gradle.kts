@@ -86,6 +86,7 @@ dependencies {
     // Installeert de voorgecompileerde "snelle paden" van Compose ook als de app niet uit de Play Store komt
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
+    implementation("com.google.zxing:core:3.5.3") // QR-code van de testuitslag
     // Torrent-motor
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-arm:2.1.0-39")
