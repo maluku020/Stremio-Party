@@ -688,7 +688,8 @@ private fun extraQuality(s: StreamItem): String? {
     val t = "${s.name} ${s.title}".uppercase()
     return when {
         "HDTV" in t -> "HDTV"
-        "CAM" in t -> "CAM"
+        // Als los woord: anders kreeg bijv. "Camelot" of "Campbell" het label CAM (stiekem gefilmd in de bioscoop)
+        Regex("(?<![A-Z])(HD)?CAM(RIP)?(?![A-Z])").containsMatchIn(t) -> "CAM"
         "SD" in t.split(" ", "\n", ".") -> "SD"
         else -> null
     }

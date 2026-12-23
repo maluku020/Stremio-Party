@@ -70,6 +70,7 @@ class Party {
     private var rejoining = false      // bezig met terugkomen in dezelfde party na een storing
     private var rejoinTries = 0
     private var restoring = false      // wij maken de verdwenen party opnieuw
+    private var restoreHostOnly = false
     /** Eigen chatberichten die nog terug moeten komen van de server (die stuurt ze naar iedereen, ook naar onszelf). */
     private val ownChats = mutableListOf<String>()
 
@@ -261,6 +262,7 @@ class Party {
         restoring = false
         if (gone && (amHost || rejoinTries >= 3)) {
             restoring = true
+            restoreHostOnly = hostOnly && amHost // alleen als wij zelf de host waren
             ws?.send(JSONObject().put("type", "create").put("name", name).put("cid", clientId).put("code", c).toString())
             return
         }
@@ -286,7 +288,6 @@ class Party {
                 code = st.optString("code")
                 pendingCode = null
                 val restored = restoring
-                val wasHostOnly = hostOnly && amHost // alleen als wij zelf de host waren
                 rejoining = false
                 rejoinTries = 0
                 restoring = false
@@ -299,7 +300,7 @@ class Party {
                 } else if (restored) {
                     // Party opnieuw gemaakt: de server weer vertellen waar we waren
                     lastPath?.let { send(JSONObject().put("type", "nav").put("path", it)) }
-                    if (wasHostOnly) changeHostOnly(true)
+                    if (restoreHostOnly) changeHostOnly(true)
                 }
             }
             "members" -> applyMembers(msg.optJSONArray("members"), msg.optBoolean("hostOnly"))

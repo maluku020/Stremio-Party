@@ -90,10 +90,8 @@ class TorrentEngine {
     ): TorrentStream = withContext(Dispatchers.IO) {
         stop()
         val gen = generation
-        // Een afgebroken race liet zijn bronnen als "verloren" staan: dezelfde bron daarna los kiezen gaf dan meteen "Race verloren"
-        aborted.clear()
         val s = session()
-        val st = prepare(s, infoHash, fileIdx, trackers, File(dir, infoHash).apply { mkdirs() }, status, true, gen)
+        val st = prepare(s, infoHash, fileIdx, trackers, File(dir, infoHash).apply { mkdirs() }, status, true, gen, emptySet())
         // Intussen weggegaan uit de speler? Dan niet alsnog op de achtergrond doorgaan met downloaden.
         if (gen != generation) {
             dropStream(s, st, infoHash)
@@ -102,9 +100,6 @@ class TorrentEngine {
         current = st
         st
     }
-
-    /** Bronnen waarvan de race al verloren is: hun voorbereiding stopt meteen. */
-    private val aborted = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /**
      * Race: start meerdere bronnen tegelijk. De bron die als eerste het begin van de film binnen heeft, wint;
@@ -118,7 +113,9 @@ class TorrentEngine {
         stop()
         val gen = generation
         val s = session()
-        aborted.clear()
+        // Bronnen waarvan DEZE race al verloren is: hun voorbereiding stopt meteen. Per race een eigen lijst:
+        // met één lijst voor de hele app gaf een afgebroken race daarna "Race verloren" bij een los gekozen bron.
+        val aborted: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf<String>())
         // Gedeeld tussen threads: met een slot, anders zag de race een klaar bron soms niet (of bleef een verliezer doorladen)
         val lock = Any()
         val streams = arrayOfNulls<TorrentStream>(cands.size)
@@ -132,7 +129,7 @@ class TorrentEngine {
             }
             Thread {
                 try {
-                    val st = prepare(s, c.first, c.second, c.third, File(dir, c.first).apply { mkdirs() }, {}, i == 0, gen)
+                    val st = prepare(s, c.first, c.second, c.third, File(dir, c.first).apply { mkdirs() }, {}, i == 0, gen, aborted)
                     val drop = synchronized(lock) { if (c.first in aborted || gen != generation) true else { streams[i] = st; false } }
                     if (drop) dropStream(s, st, c.first)
                 } catch (e: Exception) {
@@ -203,6 +200,7 @@ class TorrentEngine {
         status: (String) -> Unit,
         recordMeta: Boolean,
         gen: Int,
+        aborted: Set<String>,
     ): TorrentStream {
         val dir = saveDir
         val useNo = synchronized(uses) { ((uses[infoHash] ?: 0) + 1).also { uses[infoHash] = it } }
@@ -310,7 +308,6 @@ class TorrentEngine {
         runCatching { c.close() }
         // Bestanden weggooien, anders loopt de opslag vol
         runCatching { dir.listFiles()?.forEach { it.deleteRecursively() } }
-        aborted.clear()
     }
 
     /** Probeert de .torrent op te halen uit een openbaar archief, maximaal ±2,5 s. */

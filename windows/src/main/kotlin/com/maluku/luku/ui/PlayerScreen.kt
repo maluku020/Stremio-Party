@@ -401,7 +401,13 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     }
 
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Ook na het sluiten van een paneel of het verdwijnen van de knoppen: anders deden spatie en de pijltjes niets meer
+    LaunchedEffect(panel, controls) {
+        if (panel == null) {
+            if (started) delay(50)
+            runCatching { focus.requestFocus() }
+        }
+    }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
