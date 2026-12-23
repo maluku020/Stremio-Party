@@ -270,7 +270,9 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                     }
                 }
                 buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && !loadedOnce[0]) {
+                    error = "Deze bron speelt niet af. Kies een andere bron." // nooit beeld gehad: niet door naar de volgende aflevering
+                } else if (state == Player.STATE_ENDED) {
                     // Echt het einde? (Hield de bron midden in de film op, dan niet naar de volgende aflevering springen.)
                     val d = player.duration
                     val p = player.currentPosition

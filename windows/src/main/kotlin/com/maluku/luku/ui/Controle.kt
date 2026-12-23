@@ -141,7 +141,7 @@ object Controle {
             withContext(Dispatchers.IO) { withTimeout(p.maxMs) { p.doe() } }
         } catch (e: Throwable) {
             ErrorLog.add("Test ${i + 1}", e)
-            fout(ErrorLog.schoon(ErrorLog.uitleg(e)))
+            fout(tr(ErrorLog.schoon(ErrorLog.uitleg(e))))
         }
         if (i < uit.size) uit[i] = p.naam to u
     }

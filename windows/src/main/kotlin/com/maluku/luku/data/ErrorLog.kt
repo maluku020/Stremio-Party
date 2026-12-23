@@ -70,6 +70,7 @@ object ErrorLog {
             is java.net.SocketException -> "verbinding mislukt of verbroken"
             is javax.net.ssl.SSLException -> "beveiligde verbinding mislukt"
             is org.json.JSONException -> "antwoord was niet te lezen"
+            is java.io.IOException -> Regex("""HTTP (\d{3})""").find(m)?.value ?: m.ifBlank { e.javaClass.simpleName } // eigen, leesbare tekst
             else -> Regex("""HTTP (\d{3})""").find(m)?.value ?: (e.javaClass.simpleName + if (m.isBlank()) "" else ": $m")
         }
     }

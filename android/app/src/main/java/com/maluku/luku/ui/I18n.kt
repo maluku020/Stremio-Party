@@ -76,6 +76,8 @@ private fun whole(s: String, l: String): String? {
 private fun p(re: String, en: String, es: String) = Triple(Regex(re), en, es)
 
 private val PATTERNS = listOf(
+    p("""De bron hield op met sturen \(bij (.*)\)\. Kies een andere bron; je plek is bewaard\.""", "The source stopped sending (at $1). Pick another source; your place is saved.", "La fuente dejó de enviar (en $1). Elige otra fuente; tu punto está guardado."),
+    p("""HTTP (\d+) bij (.*)""", "HTTP $1 from $2", "HTTP $1 de $2"),
     p("""(.*) is eruit gezet""", "$1 was kicked", "$1 fue echado"),
     p("""(.*) is verbannen""", "$1 was banned", "$1 fue baneado"),
     p("""Vrij op dit apparaat: (.*)\. Films worden tijdelijk opgeslagen en na het kijken weer verwijderd\.""",
@@ -131,6 +133,21 @@ private val PATTERNS = listOf(
 )
 
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
+    // foutmeldingen
+    "Deze bron speelt niet af. Kies een andere bron." to ("This source won't play. Pick another source." to "Esta fuente no se reproduce. Elige otra fuente."),
+    "Geen informatie gevonden" to ("No information found" to "No se encontró información"),
+    "te traag, geen antwoord op tijd" to ("too slow, no answer in time" to "demasiado lento, sin respuesta a tiempo"),
+    "geen internet, of het adres bestaat niet" to ("no internet, or the address doesn't exist" to "sin internet, o la dirección no existe"),
+    "verbinding mislukt of verbroken" to ("connection failed or lost" to "conexión fallida o perdida"),
+    "beveiligde verbinding mislukt" to ("secure connection failed" to "falló la conexión segura"),
+    "antwoord was niet te lezen" to ("the answer couldn't be read" to "no se pudo leer la respuesta"),
+    "Add-ons ophalen mislukt" to ("Couldn't get your add-ons" to "No se pudieron obtener los complementos"),
+    "Inloggen mislukt (geen sleutel ontvangen)" to ("Login failed (no key received)" to "Error al iniciar sesión (no se recibió la clave)"),
+    "De torrent-motor kon niet starten. Installeer de app opnieuw." to ("The torrent engine couldn't start. Install the app again." to "El motor de torrents no pudo arrancar. Instala la aplicación de nuevo."),
+    "Deze bron heeft geen link." to ("This source has no link." to "Esta fuente no tiene enlace."),
+    "Deze video speelt niet af." to ("This video won't play." to "Este vídeo no se reproduce."),
+    "De videospeler (VLC) kon niet starten. Installeer Teyfey Luku opnieuw." to ("The video player (VLC) couldn't start. Install Teyfey Luku again." to "El reproductor (VLC) no pudo arrancar. Instala Teyfey Luku de nuevo."),
+    "Tip: je kunt ook op de naam van een acteur zoeken." to ("Tip: you can also search for an actor's name." to "Consejo: también puedes buscar por el nombre de un actor."),
     // Nuvio-look
     "Verwijder" to ("Remove" to "Quitar"),
     "Eruit" to ("Kick" to "Echar"),

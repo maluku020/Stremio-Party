@@ -363,6 +363,12 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
     val startEnded = remember { vlc.ended }
     LaunchedEffect(vlc.ended) {
         if (vlc.ended > startEnded) {
+            // Nog nooit beeld gehad: de bron is stuk, niet "afgelopen". Eerst sprong hij dan naar de volgende aflevering,
+            // die ook stuk was, en zo door tot de allerlaatste.
+            if (!started) {
+                error = "Deze bron speelt niet af. Kies een andere bron."
+                return@LaunchedEffect
+            }
             // Echt het einde? Of hield de bron midden in de film op met sturen (VLC zegt dan ook "klaar")?
             // Dan niet naar de volgende aflevering springen, maar zeggen wat er is.
             val nearEnd = duration <= 0 || position >= duration - 180_000 || position >= duration * 0.9
