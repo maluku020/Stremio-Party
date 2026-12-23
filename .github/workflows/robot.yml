@@ -5,8 +5,7 @@ on:
   workflow_call:
   workflow_dispatch:   # met de hand; bij android/ en windows/ start de bouw hem zelf
   push:
-    branches: [controle, development]
-    paths: ['party-server/**', 'testbank/**', '.github/workflows/robot.yml']
+    branches: [controle]   # testbranch: hier eerst proberen, dan pas naar development
 
 permissions:
   contents: write   # alleen voor de foto's van de testbranch (branch robot-fotos)

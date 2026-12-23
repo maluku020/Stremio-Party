@@ -1,0 +1,20 @@
+name: Party-server testen
+# De party-server gaat bij een push vanzelf live (Render). Deze test laat zien of hij dan nog goed is.
+on:
+  push:
+    branches: [development]
+    paths: ['party-server/**', 'testbank/**']
+permissions:
+  contents: read
+jobs:
+  party:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: cd party-server && npm i --no-save --no-package-lock --silent && node test.js
+      - run: testbank/run.sh p
