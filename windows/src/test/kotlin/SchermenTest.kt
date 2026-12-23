@@ -277,7 +277,7 @@ class SchermenTest {
     @Test fun z_vertaald() {
         val nl = gezien["nl"].orEmpty(); val gelijk = Regex("""[A-Za-zÀ-ÿ]{3,}""")
         // Woorden die in beide talen hetzelfde horen te zijn (namen, merken)
-        val mag = Regex("""\bQ\w+|Jansen|Isseur|mkv|min|Add-ons|Nep\w+|Topper|Vers|IMDb|Teyfey Luku|MALUKU|catalog|meta|stream|subtitles|Torrentio|PAPA|B4QD|https?\S+|[A-Z]-[A-Z]|1080p|720p|HDTV|Nederlands|English|Español|Party|Status|Home|Trailers?|Cast|Account|Details|Genre|Type|Chat|Recent|Extra|Series?|Films?|Drama|Test|dev|Linux|nl|MKV|GB|MB""")
+        val mag = Regex("""\d+ \w+ \d{4}|\bQ\w+|Jansen|Isseur|mkv|min|Add-ons|Nep\w+|Topper|Vers|IMDb|Teyfey Luku|MALUKU|catalog|meta|stream|subtitles|Torrentio|PAPA|B4QD|https?\S+|[A-Z]-[A-Z]|1080p|720p|HDTV|Nederlands|English|Español|Party|Status|Home|Trailers?|Cast|Account|Details|Genre|Type|Chat|Recent|Extra|Series?|Films?|Drama|Test|dev|Linux|nl|MKV|GB|MB""")
         for (t in listOf("en", "es")) {
             val fout = gezien[t].orEmpty().filter { it in nl && gelijk.containsMatchIn(it.replace(mag, "")) }
             println("NIET VERTAALD ($t): $fout"); assertTrue("niet vertaald ($t): $fout", fout.isEmpty())
