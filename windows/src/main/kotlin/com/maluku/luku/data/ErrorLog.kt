@@ -87,6 +87,7 @@ object ErrorLog {
         }
         return t
             .replace(Regex("""[A-Za-z][A-Za-z0-9+.-]*:/{1,3}\S+"""), "[link]")
+            .replace(Regex("""magnet:\S+"""), "[link]")
             .replace(Regex("""\S+@\S+\.\S+"""), "[e-mail]")
             .replace(Regex("""(?:"[^"]*"|“[^”]*”)"""), "[…]")                           // tussen aanhalingstekens: naam, adres of antwoord
             .replace(Regex("""\{.*"""), "[antwoord]")                                    // stuk van een serverantwoord

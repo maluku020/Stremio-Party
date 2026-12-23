@@ -102,7 +102,7 @@ class Library(ctx: Context, private val repo: StremioRepo) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.str("_id") ?: continue
                 val l = local.remove(id)
-                if (l != null && l.optString("_mtime", "") > o.optString("_mtime", "")) {
+                if (l != null && (l.str("_mtime") ?: "") > (o.str("_mtime") ?: "")) {
                     raw[id] = l
                     newerHere += l
                 } else {
@@ -258,12 +258,12 @@ class Library(ctx: Context, private val repo: StremioRepo) {
         val st = o.optJSONObject("state") ?: JSONObject()
         return LibItem(
             id = o.str("_id") ?: return null,
-            type = o.optString("type"),
-            name = o.optString("name"),
+            type = o.str("type").orEmpty(),
+            name = o.str("name").orEmpty(),
             poster = o.str("poster"),
             removed = o.optBoolean("removed", false),
             temp = o.optBoolean("temp", false),
-            mtime = o.optString("_mtime", ""),
+            mtime = o.str("_mtime") ?: "",
             timeOffset = st.optLong("timeOffset", 0),
             duration = st.optLong("duration", 0),
             videoId = st.str("video_id"),

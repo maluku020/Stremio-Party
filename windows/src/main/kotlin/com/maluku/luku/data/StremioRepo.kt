@@ -47,7 +47,7 @@ class StremioRepo(private val prefs: Prefs) {
             .put("password", password)
             .put("facebook", false)
         val res = Net.postJson("$API/login", body)
-        res.optJSONObject("error")?.let { throw IOException(it.optString("message", "Inloggen mislukt")) }
+        res.optJSONObject("error")?.let { throw IOException((it.str("message") ?: "Inloggen mislukt")) }
         val key = res.optJSONObject("result")?.str("authKey")
             ?: throw IOException("Inloggen mislukt (geen sleutel ontvangen)")
         prefs.authKey = key
@@ -77,7 +77,7 @@ class StremioRepo(private val prefs: Prefs) {
                 .put("authKey", key)
                 .put("update", true)
             val res = Net.postJson("$API/addonCollectionGet", body)
-            res.optJSONObject("error")?.let { throw IOException(it.optString("message", "Add-ons ophalen mislukt")) }
+            res.optJSONObject("error")?.let { throw IOException((it.str("message") ?: "Add-ons ophalen mislukt")) }
             val arr = res.optJSONObject("result")?.optJSONArray("addons") ?: JSONArray()
             for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { list.put(it) }
         } else {
@@ -88,11 +88,11 @@ class StremioRepo(private val prefs: Prefs) {
         // (anders was bijv. Torrentio weg, en dus alle bronnen, tot de volgende keer vernieuwen).
         val before = runCatching { JSONArray(prefs.addonCache ?: "[]") }.getOrDefault(JSONArray())
         for (url in prefs.extraAddons) {
-            if ((0 until list.length()).any { list.getJSONObject(it).optString("transportUrl") == url }) continue
+            if ((0 until list.length()).any { list.getJSONObject(it).str("transportUrl") == url }) continue
             val fresh = vraag("Eigen add-on ophalen", 10_000) { Net.getJson(url) }
             if (fresh != null) list.put(JSONObject().put("transportUrl", url).put("manifest", fresh))
             else (0 until before.length()).mapNotNull { before.optJSONObject(it) }
-                .firstOrNull { it.optString("transportUrl") == url }?.let { list.put(it) }
+                .firstOrNull { it.str("transportUrl").orEmpty() == url }?.let { list.put(it) }
         }
         prefs.addonCache = list.toString()
         addons = parseCollection(list)
@@ -207,7 +207,7 @@ class StremioRepo(private val prefs: Prefs) {
             try {
                 val json = Net.getJson("${a.base}/meta/$type/${id}.json")
                 val m = json.optJSONObject("meta") ?: continue
-                return parseMeta(m)
+                return parseMeta(m).let { if (it.id.isBlank()) it.copy(id = id) else it } // zonder nummer raakte je plek in de film kwijt
             } catch (e: Exception) {
                 last = e
             }
@@ -256,7 +256,7 @@ class StremioRepo(private val prefs: Prefs) {
                         (0 until arr.length()).mapNotNull { i ->
                             val o = arr.optJSONObject(i) ?: return@mapNotNull null
                             val url = o.str("url") ?: return@mapNotNull null
-                            SubtitleItem(url, normLang(o.optString("lang", "und")), a.name)
+                            SubtitleItem(url, normLang((o.str("lang") ?: "und")), a.name)
                         }
                     }
                 } ?: emptyList()

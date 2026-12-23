@@ -189,11 +189,15 @@ fun dagVan(iso: String?): java.time.LocalDate? {
 
 fun JSONArray?.strings(): List<String> {
     if (this == null) return emptyList()
-    return (0 until length()).mapNotNull { optString(it, null) }
+    return (0 until length()).mapNotNull { i -> opt(i)?.let(::kaal) }
 }
 
 fun JSONObject.str(key: String): String? =
-    if (has(key) && !isNull(key)) optString(key).takeIf { it.isNotBlank() } else null
+    opt(key)?.let(::kaal)
+
+/** Alleen echte tekst of een getal. Android maakt van een leeg veld (null) anders de tekst "null", en dat kwam in beeld. */
+private fun kaal(v: Any): String? =
+    if (v === JSONObject.NULL || v is JSONObject || v is JSONArray) null else v.toString().takeIf { it.isNotBlank() }
 
 fun parseManifest(transportUrl: String, m: JSONObject): Addon {
     val types = m.optJSONArray("types").strings()
@@ -204,13 +208,13 @@ fun parseManifest(transportUrl: String, m: JSONObject): Addon {
             val r = arr.get(i)
             if (r is String) resources += Resource(r, null, null)
             else if (r is JSONObject) resources += Resource(
-                r.optString("name"),
+                r.str("name").orEmpty(),
                 if (r.has("types")) r.optJSONArray("types").strings() else null,
                 if (r.has("idPrefixes")) r.optJSONArray("idPrefixes").strings() else null,
             )
         }
     }
-    val name = m.optString("name", "Add-on")
+    val name = m.str("name") ?: "Add-on"
     val base = transportUrl.removeSuffix("/manifest.json").removeSuffix("/")
     val catalogs = mutableListOf<CatalogDef>()
     m.optJSONArray("catalogs")?.let { arr ->
@@ -222,7 +226,7 @@ fun parseManifest(transportUrl: String, m: JSONObject): Addon {
             c.optJSONArray("extra")?.let { ex ->
                 for (j in 0 until ex.length()) {
                     val e = ex.optJSONObject(j) ?: continue
-                    val en = e.optString("name")
+                    val en = e.str("name").orEmpty()
                     if (en == "search") search = true
                     if (e.optBoolean("isRequired", false)) requiredNames += en
                     extras += ExtraDef(en, e.optJSONArray("options").strings(), e.optBoolean("isRequired", false))
@@ -235,24 +239,24 @@ fun parseManifest(transportUrl: String, m: JSONObject): Addon {
             catalogs += CatalogDef(
                 addonName = name,
                 base = base,
-                type = c.optString("type"),
-                id = c.optString("id"),
-                name = c.optString("name", ""),
+                type = c.str("type").orEmpty(),
+                id = c.str("id").orEmpty(),
+                name = c.str("name") ?: "",
                 needsExtra = needsExtra,
                 supportsSearch = search,
                 extras = extras,
             )
         }
     }
-    return Addon(m.optString("id"), name, transportUrl, types, idPrefixes, resources, catalogs)
+    return Addon(m.str("id").orEmpty(), name, transportUrl, types, idPrefixes, resources, catalogs)
 }
 
 fun parsePreview(o: JSONObject): MetaPreview? {
     val id = o.str("id") ?: o.str("imdb_id") ?: return null
     return MetaPreview(
         id = id,
-        type = o.optString("type", "movie"),
-        name = o.optString("name", "?"),
+        type = o.str("type") ?: "movie",
+        name = o.str("name") ?: "?",
         poster = o.str("poster"),
         year = o.str("releaseInfo") ?: o.str("year"),
         background = o.str("background"),
@@ -279,9 +283,9 @@ fun parseMeta(o: JSONObject): Meta {
         }
     }
     return Meta(
-        id = o.optString("id"),
-        type = o.optString("type", "movie"),
-        name = o.optString("name", "?"),
+        id = o.str("id").orEmpty(),
+        type = o.str("type") ?: "movie",
+        name = o.str("name") ?: "?",
         poster = o.str("poster"),
         background = o.str("background"),
         logo = o.str("logo"),
@@ -342,7 +346,7 @@ fun parseStream(addonName: String, o: JSONObject): StreamItem? {
     val hints = o.optJSONObject("behaviorHints")
     return StreamItem(
         addonName = addonName,
-        name = o.optString("name", addonName).replace("\n", " "),
+        name = (o.str("name") ?: addonName).replace("\n", " "),
         title = (o.str("title") ?: o.str("description") ?: "").trim(),
         url = url,
         infoHash = hash?.lowercase(),
