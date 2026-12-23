@@ -105,10 +105,9 @@ jobs:
             [ $i = 4 ] && exit 1; sleep $((i*40))
           done
           cp android/app/build/outputs/apk/release/app-release.apk /tmp/luku.apk
-          for i in 1 2 3 4; do
-            sudo timeout -k 10 200 sh -c 'apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y -q ffmpeg > /dev/null' && break
-            sudo dpkg --configure -a || true; sleep 15
-          done
+          # ffmpeg uit de Python-winkel (die van Ubuntu ligt er soms uit); lukt dat niet, dan alsnog van Ubuntu
+          mkdir -p /tmp/ff && pip install -q --target /tmp/ff imageio-ffmpeg && sudo ln -sf "$(PYTHONPATH=/tmp/ff python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg || true
+          command -v ffmpeg || { sudo timeout -k 10 600 apt-get update -q; sudo timeout -k 10 600 apt-get install -y -q ffmpeg > /dev/null; }
           ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=25 -f lavfi -i sine=440 -t 180 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac /tmp/v.mkv
           nohup python3 testbank/nep.py 8811 /tmp/v.mkv http://10.0.2.2:8811 > /tmp/nep.log 2>&1 &
       # Soms blijft de emulator van GitHub hangen. Dan stoppen en nog 1 keer proberen.
