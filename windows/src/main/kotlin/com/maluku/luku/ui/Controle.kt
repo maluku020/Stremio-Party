@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -166,6 +168,15 @@ object Controle {
     }
 }
 
+/** Op een tv kun je niets plakken: dan is een foto het handigst. */
+@Composable
+private fun FotoTip() = Text(
+    l3("📷 Op de tv: maak met je telefoon een foto van deze lijst en stuur die naar Claude. Zorg dat je e-mailadres er niet op staat.",
+        "📷 On the TV: take a photo of this list with your phone and send it to Claude. Make sure your email address isn't in it.",
+        "📷 En la tele: haz una foto de esta lista con el móvil y envíala a Claude. Que no salga tu correo electrónico."),
+    color = Z.text, fontSize = 14.sp,
+)
+
 /** Blok op de Profiel-pagina: Test alles + foutenboekje, allebei met een kopieerknop. */
 @Composable
 fun ControleBlok() {
@@ -179,13 +190,18 @@ fun ControleBlok() {
         )
     }
 
+    // Op de tv met ▲▼ regel voor regel langs de uitslag (anders sprong je er in één keer overheen)
+    val tv = isTv()
+    @Composable
+    fun regel(): Modifier = if (tv) Modifier.fillMaxWidth().tv(RoundedCornerShape(8.dp)) {}.padding(horizontal = 8.dp, vertical = 2.dp) else Modifier
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LukuButton(if (Controle.bezig) l3("Bezig met testen…", "Testing…", "Probando…") else "🩺  " + l3("Test alles", "Test everything", "Probar todo"), primary = false) { gekopieerd = ""; Controle.start() }
         Text(l3("Kijkt of alles werkt. Duurt hooguit anderhalve minuut. Er wordt een klein stukje proeffilm opgehaald.", "Checks if everything works. Takes at most a minute and a half. A small piece of a test movie is downloaded.", "Comprueba si todo funciona. Tarda como mucho minuto y medio. Se descarga un trocito de una película de prueba."), color = Z.dim, fontSize = 13.sp)
         if (Controle.uit.isNotEmpty()) {
             Text(Controle.kop(), color = Z.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             Controle.uit.forEach { (naam, u) ->
-                Row {
+                Row(regel()) {
                     Text(u.lamp.teken, fontSize = 15.sp)
                     Spacer(Modifier.width(10.dp))
                     Column {
@@ -194,6 +210,7 @@ fun ControleBlok() {
                     }
                 }
             }
+            if (!Controle.bezig && opTelevisie()) FotoTip()
             if (!Controle.bezig) LukuButton("📋  " + l3("Uitslag kopiëren", "Copy result", "Copiar resultado"), primary = false) { kopieer(true) }
         }
         Spacer(Modifier.height(6.dp))
@@ -203,8 +220,9 @@ fun ControleBlok() {
             if (lijst.isEmpty()) Text(l3("Leeg. Geen fouten! 🎉", "Empty. No errors! 🎉", "Vacío. ¡Sin errores! 🎉"), color = Z.text, fontSize = 14.sp)
             val f = java.text.SimpleDateFormat("d MMM HH:mm", I18n.locale)
             lijst.take(25).forEach { r ->
-                Text("${f.format(java.util.Date(r.laatst))} · ${r.tekst}" + if (r.aantal > 1) "  (${r.aantal}×)" else "", color = Z.dim, fontSize = 12.sp)
+                Text("${f.format(java.util.Date(r.laatst))} · ${r.tekst}" + if (r.aantal > 1) "  (${r.aantal}×)" else "", color = Z.dim, fontSize = if (tv) 14.sp else 12.sp, modifier = regel())
             }
+            if (opTelevisie()) FotoTip()
             LukuButton("📋  " + l3("Boekje kopiëren", "Copy log", "Copiar registro"), primary = false) { kopieer(false) }
             if (lijst.isNotEmpty()) LukuButton(l3("Boekje leegmaken", "Clear log", "Vaciar registro"), primary = false) { ErrorLog.wis(); boekje = emptyList() }
         }

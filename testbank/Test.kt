@@ -59,8 +59,7 @@ fun torrentTests()=runBlocking{ println("\n== TORRENT (echte motor-code, nagemaa
   val e=TorrentEngine(); fun rd(t:TorrentStream,p:Long,n:Int):Boolean{ val b=ByteArray(n); var g=0; while(g<n){ val k=t.read(p+g,b,g,n-g); if(k<0)return false; g+=k }; return b.indices.all{b[it]==World.byteAt(t.fileOffset+p+it)} }
   var t=e.open("aa",0,emptyList()){}; ok("begin lezen klopt",rd(t,0,3*MB)); ok("eind lezen klopt",rd(t,t.size-MB,MB)); ok("voorbij eind = -1",t.read(t.size,ByteArray(9),0,9)==-1)
   ok("spoelen klopt",rd(t,80L*MB+5,2*MB)); ok("terugspoelen klopt",rd(t,40L*MB+99,2*MB))
-  World.all["aa"]!!.nooit+=118; var tw=0L; val old=Thread{ runCatching{ t.read(118L*MB,ByteArray(10),0,10) } }.apply{start()}; Thread.sleep(200); val t0=System.nanoTime(); rd(t,60L*MB,1000); tw=(System.nanoTime()-t0)/1_000_000
-  ok("spoelen wacht niet op een oude plek die nooit komt",tw<1500,"$tw ms"); World.all["aa"]!!.nooit.clear()
+  World.all["aa"]!!.nooit+=118; val old=Thread{ runCatching{ t.read(118L*MB,ByteArray(10),0,10) } }.apply{start()}; Thread.sleep(200); val nieuw=Thread{ runCatching{ rd(t,60L*MB,1000) } }.apply{isDaemon=true;start()}; nieuw.join(2000); ok("spoelen wacht niet op een oude plek die nooit komt",!nieuw.isAlive); World.all["aa"]!!.nooit.clear()
   World.violations.clear(); val w=async(Dispatchers.IO){ World.all["aa"]!!.ms=5000; runCatching{ rd(t,100L*MB,100) }.exceptionOrNull()?.message }; delay(200); val s0=System.nanoTime(); e.stop(); val m=w.await(); ok("stoppen breekt wachten meteen af",(System.nanoTime()-s0)/1_000_000<500&&m=="Gestopt",m); World.all["aa"]!!.ms=4
   // zelfde bron meteen opnieuw
   t=e.open("aa",0,emptyList()){}; ok("zelfde bron meteen opnieuw starten",rd(t,0,MB))

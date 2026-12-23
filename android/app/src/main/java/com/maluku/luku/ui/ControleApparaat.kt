@@ -20,3 +20,6 @@ fun apparaatProeven(): List<Proef> = listOf(
         else Uitslag(if ("H.264" in mist) Lamp.FOUT else Lamp.LETOP, l3("kan niet: ", "not supported: ", "no compatible: ") + mist.joinToString(", "))
     },
 )
+
+/** Echte tv (Chromecast), dus zonder iets om in te plakken. */
+fun opTelevisie(): Boolean = App.instance.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
