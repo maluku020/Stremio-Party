@@ -1,0 +1,27 @@
+name: Bewijs dat de robot fouten ziet
+on: { push: { branches: [bewijs] } }
+permissions: { contents: read }
+jobs:
+  stuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { nr: [1, 2, 3, 4, 5, 6] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q vlc ffmpeg xvfb fonts-noto-core fonts-noto-color-emoji > /dev/null
+          ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=25 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac /tmp/v.mkv
+          cd party-server && npm i --no-save --no-package-lock --silent
+      - run: python3 testbank/sabotage.py ${{ matrix.nr }}
+      - run: cd windows && for i in 1 2 3 4; do ./gradlew testClasses --no-daemon -q && exit 0; sleep $((i*40)); done; exit 1
+      - name: De robot hoort nu ROOD te worden
+        working-directory: windows
+        env: { TESTVIDEO: /tmp/v.mkv }
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1200x24" ./gradlew test --no-daemon > /tmp/uit.txt 2>&1 && { echo "GEMIST ${{ matrix.nr }}"; exit 1; }
+          echo "GEZIEN ${{ matrix.nr }}"; grep -E "FAILED|AssertionError|Exception:" /tmp/uit.txt | cut -c1-220 | head -8
