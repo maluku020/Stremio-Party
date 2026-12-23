@@ -69,7 +69,7 @@ object Controle {
                 if (n == 0) fout(l3("lijst is leeg", "list is empty", "la lista está vacía")) else goed(l3("$n titels", "$n titles", "$n títulos"))
             },
             Proef(l3("Film-informatie", "Movie information", "Información de películas")) {
-                val m = repo.meta("movie", PROEF_FILM)
+                val m = repo.metaNieuw("movie", PROEF_FILM)
                 if (m.name == "?" || m.year == null) letop(l3("niet compleet", "incomplete", "incompleta")) else goed(l3("werkt", "works", "funciona"))
             },
             Proef(l3("Bronnen", "Sources", "Fuentes")) {

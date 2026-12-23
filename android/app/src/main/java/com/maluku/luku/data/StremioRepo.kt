@@ -198,9 +198,14 @@ class StremioRepo(private val prefs: Prefs) {
                 metaCache.entries.removeIf { e -> nowT - e.value.first > metaMaxAge }
                 if (metaCache.size > 300) metaCache.entries.sortedBy { e -> e.value.first }.take(150).forEach { e -> metaCache.remove(e.key) }
             }
-            metaCache["$type/$id"] = System.currentTimeMillis() to it
+            // Een half antwoord (zonder naam of jaar) maar 10 minuten onthouden: anders bleef het uren kapot, ook als de add-on het weer deed
+            val half = it.name == "?" || it.year == null
+            metaCache["$type/$id"] = (System.currentTimeMillis() - if (half) metaMaxAge - 600_000L else 0L) to it
         }
     }
+
+    /** Altijd opnieuw vragen, niet uit het geheugen (voor Test alles). */
+    suspend fun metaNieuw(type: String, id: String): Meta = loadMeta(type, id)
 
     private suspend fun loadMeta(type: String, id: String): Meta {
         val candidates = addons.filter { it.supports("meta", type, id) }
