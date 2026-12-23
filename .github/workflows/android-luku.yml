@@ -16,7 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Eerst de controle-robot. Is hij rood, dan wordt er niets gebouwd en blijft de vorige versie online.
+  robot:
+    uses: ./.github/workflows/robot.yml
+
   apk:
+    needs: robot
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

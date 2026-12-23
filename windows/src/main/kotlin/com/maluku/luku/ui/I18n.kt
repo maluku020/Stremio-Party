@@ -77,6 +77,7 @@ private fun whole(s: String, l: String): String? {
 private fun p(re: String, en: String, es: String) = Triple(Regex(re), en, es)
 
 private val PATTERNS = listOf(
+    p("""de bron weigert \((.*)\)""", "the source refuses ($1)", "la fuente rechaza ($1)"),
     p("""De bron hield op met sturen \(bij (.*)\)\. Kies een andere bron; je plek is bewaard\.""", "The source stopped sending (at $1). Pick another source; your place is saved.", "La fuente dejó de enviar (en $1). Elige otra fuente; tu punto está guardado."),
     p("""HTTP (\d+) bij (.*)""", "HTTP $1 from $2", "HTTP $1 de $2"),
     p("""(.*) is eruit gezet""", "$1 was kicked", "$1 fue echado"),
@@ -149,6 +150,9 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
     "Spatie = pauze · ←/→ = 10 s · ↑/↓ = volume · F = volledig scherm · M = geluid · Esc = terug" to
         ("Space = pause · ←/→ = 10 s · ↑/↓ = volume · F = full screen · M = sound · Esc = back" to "Espacio = pausa · ←/→ = 10 s · ↑/↓ = volumen · F = pantalla completa · M = sonido · Esc = atrás"),
     // foutmeldingen
+    "deze bron bestaat niet meer" to ("this source no longer exists" to "esta fuente ya no existe"),
+    "het bestand is kapot of van een onbekend soort" to ("the file is broken or of an unknown kind" to "el archivo está dañado o es de un tipo desconocido"),
+    "dit apparaat kan deze video niet afspelen" to ("this device can't play this video" to "este dispositivo no puede reproducir este vídeo"),
     "Dit is geen goede link" to ("This is not a valid link" to "Este enlace no es válido"),
     "Dit is geen add-on" to ("This is not an add-on" to "Esto no es un complemento"),
     "Antwoord was niet te lezen" to ("The answer couldn't be read" to "No se pudo leer la respuesta"),

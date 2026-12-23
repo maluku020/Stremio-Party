@@ -3,9 +3,10 @@ name: Controle-robot
 # Gebruikt nooit echt internet voor de tests: alles komt van een nep-aanbieder (testbank/nep.py) en een eigen party-server.
 on:
   workflow_call:
-  workflow_dispatch:
+  workflow_dispatch:   # met de hand; bij android/ en windows/ start de bouw hem zelf
   push:
-    branches: [controle]
+    branches: [controle, development]
+    paths: ['party-server/**', 'testbank/**', '.github/workflows/robot.yml']
 
 permissions:
   contents: write   # alleen voor de foto's van de testbranch (branch robot-fotos)

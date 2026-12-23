@@ -288,7 +288,7 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
 
             override fun onPlayerError(e: PlaybackException) {
                 com.maluku.luku.data.ErrorLog.add("Speler", "${e.errorCodeName} ${e.cause?.javaClass?.simpleName.orEmpty()}")
-                error = "Afspelen mislukt: " + (e.cause?.message ?: e.errorCodeName)
+                error = "Afspelen mislukt: " + spelerFout(e)
             }
         }
         player.addListener(listener)
@@ -711,6 +711,21 @@ fun PlayerScreen(nav: Nav, startStream: StreamItem, info: PlayInfo, race: List<S
                 }
             }
         }
+    }
+}
+
+/** Waarom afspelen mislukte, in een gewone zin (eerst stond er Engelse computertaal, zoals "Response code: 404"). */
+private fun spelerFout(e: PlaybackException): String {
+    val http = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+    val eigen = e.cause?.takeIf { it is java.io.IOException && it !is androidx.media3.datasource.HttpDataSource.HttpDataSourceException }
+    return when {
+        http?.responseCode == 404 -> "deze bron bestaat niet meer"
+        http != null -> "de bron weigert (HTTP ${http.responseCode})"
+        e.errorCode in 3000..3999 -> "het bestand is kapot of van een onbekend soort"
+        e.errorCode in 4000..5999 -> "dit apparaat kan deze video niet afspelen"
+        eigen != null && e.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> com.maluku.luku.data.ErrorLog.uitleg(eigen)
+        e.errorCode in 2000..2999 -> "verbinding mislukt of verbroken"
+        else -> e.errorCodeName
     }
 }
 

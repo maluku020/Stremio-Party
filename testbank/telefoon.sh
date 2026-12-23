@@ -55,9 +55,9 @@ VEEG=1 tik "720p*"; VEEG=1 tik "Qweg*"; zie "Andere bron kiezen" 20; foto kapott
 tik "Andere bron kiezen"; tik "1080p*"; tik "Qbestand*"; sleep 9; foto speler
 [ "$(speelt)" -ge 1 ] || { echo "GEEN GELUID TIJDENS DE FILM"; MIS="$MIS [film speelt niet]"; }
 adb shell input keyevent HOME; sleep 5; [ "$(speelt)" = 0 ] || { echo "SPEELT DOOR OP DE ACHTERGROND"; MIS="$MIS [geluid op achtergrond]"; }
-start; foto terug-in-speler; terug; terug; sleep 1; foto na-terug
+start; foto terug-in-speler; for i in 1 2 3; do boom; [ -n "$(plek "NepTor")" ] && break; terug; done; foto na-terug
 # Weg tijdens het laden: mag niet op de achtergrond met geluid beginnen
-tik "Qbestand*" && { adb shell input keyevent HOME; sleep 9; [ "$(speelt)" = 0 ] || MIS="$MIS [begint op achtergrond]"; start; foto weg-tijdens-laden; }
+VEEG=1 tik "Qbestand*" && { adb shell input keyevent HOME; sleep 9; [ "$(speelt)" = 0 ] || MIS="$MIS [begint op achtergrond]"; start; foto weg-tijdens-laden; }
 echo "=== aapje op telefoon"; adb shell monkey -p $P --pct-syskeys 0 --pct-anyevent 0 --throttle 40 -s 11 -v 5000 | tail -3; foto aap-telefoon
 echo "=== aapje op tv-formaat (pijltjes)"; adb shell am force-stop $P; adb shell wm size 1920x1080; adb shell wm density 320; start; foto tv
 adb shell monkey -p $P --pct-syskeys 0 --pct-anyevent 0 --pct-nav 45 --pct-majornav 25 --throttle 40 -s 22 -v 5000 | tail -3; foto aap-tv

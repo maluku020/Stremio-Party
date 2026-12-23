@@ -16,7 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Eerst de controle-robot. Is hij rood, dan wordt er niets gebouwd en blijft de vorige versie online.
+  robot:
+    uses: ./.github/workflows/robot.yml
+
   windows:
+    needs: robot
     runs-on: windows-latest
     defaults:
       run:
