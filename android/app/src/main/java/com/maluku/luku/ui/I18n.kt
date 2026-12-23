@@ -56,6 +56,7 @@ fun tr(s: String): String {
     if (l == "nl" || s.isEmpty()) return s
     whole(s, l)?.let { return it }
     if (s.contains('\n')) return s.split('\n').joinToString("\n") { tr(it) }
+    if (s.contains(" • ")) return s.split(" • ").joinToString(" • ") { whole(it, l) ?: it }
     if (s.contains(" · ")) return s.split(" · ").joinToString(" · ") { whole(it, l) ?: it }
     return s
 }
@@ -134,6 +135,8 @@ private val PATTERNS = listOf(
 
 private val WORDS: Map<String, Pair<String, String>> = mapOf(
     // foutmeldingen
+    "Dit is geen goede link" to ("This is not a valid link" to "Este enlace no es válido"),
+    "Dit is geen add-on" to ("This is not an add-on" to "Esto no es un complemento"),
     "Antwoord was niet te lezen" to ("The answer couldn't be read" to "No se pudo leer la respuesta"),
     "Beveiligde verbinding mislukt" to ("Secure connection failed" to "Falló la conexión segura"),
     "Verbinding mislukt of verbroken" to ("Connection failed or lost" to "Conexión fallida o perdida"),

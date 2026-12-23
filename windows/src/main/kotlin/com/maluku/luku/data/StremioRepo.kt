@@ -110,9 +110,12 @@ class StremioRepo(private val prefs: Prefs) {
     }
 
     suspend fun addAddon(url: String) {
-        val clean = url.trim().replace("stremio://", "https://")
+        val typed = url.trim().replace("stremio://", "https://")
+        val clean = if ("://" in typed) typed else "https://$typed"
+        if (!Regex("""https?://[^/\s]+\S*""", RegexOption.IGNORE_CASE).matches(clean) || typed.isEmpty()) throw IOException("dit is geen goede link")
         val full = if (clean.endsWith("manifest.json")) clean else clean.trimEnd('/') + "/manifest.json"
-        Net.getJson(full) // controleren of hij bestaat
+        val m = Net.getJson(full) // controleren of hij bestaat, en of het echt een add-on is
+        if (m.optJSONArray("resources") == null && m.optJSONArray("catalogs") == null) throw IOException("dit is geen add-on")
         prefs.extraAddons = (prefs.extraAddons + full).distinct()
         refreshAddons()
     }
