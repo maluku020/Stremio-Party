@@ -145,9 +145,6 @@ private val WORDS: Map<String, Pair<String, String>> = mapOf(
     "Audio" to ("Audio" to "Audio"),
     "Ondertitels" to ("Subtitles" to "Subtítulos"),
     "Geen keuze beschikbaar" to ("No options available" to "No hay opciones"),
-    "Deze bron heeft geen link." to ("This source has no link." to "Esta fuente no tiene enlace."),
-    "Deze video speelt niet af." to ("This video won't play." to "Este vídeo no se reproduce."),
-    "De videospeler (VLC) kon niet starten. Installeer Teyfey Luku opnieuw." to ("The video player (VLC) couldn't start. Reinstall Teyfey Luku." to "El reproductor (VLC) no pudo iniciarse. Reinstala Teyfey Luku."),
     "Spatie = pauze · ←/→ = 10 s · ↑/↓ = volume · F = volledig scherm · M = geluid · Esc = terug" to
         ("Space = pause · ←/→ = 10 s · ↑/↓ = volume · F = full screen · M = sound · Esc = back" to "Espacio = pausa · ←/→ = 10 s · ↑/↓ = volumen · F = pantalla completa · M = sonido · Esc = atrás"),
     // foutmeldingen
