@@ -24,7 +24,11 @@ uitleg() {
   hoort=$(( 16#$(head -c 4 "$1" | tail -c 2 | od -An -tx1 | tr -d ' \n') + 4 ))
   if [ "$echt" != "$hoort" ]; then echo "TEYFEYLUKU_KEYSTORE_B64 is niet compleet."; return; fi
   if [[ "$TEYFEYLUKU_KEYSTORE_PASSWORD" =~ ^[0-9a-f]{48}$ ]]; then echo "De sleutel is compleet en het wachtwoord heeft de goede vorm, maar ze horen niet bij elkaar."; return; fi
-  if [[ "$TEYFEYLUKU_KEYSTORE_PASSWORD" =~ [[:space:]] ]]; then echo "De sleutel is compleet. In TEYFEYLUKU_KEYSTORE_PASSWORD zit een spatie of een nieuwe regel."; return; fi
+  case "$TEYFEYLUKU_KEYSTORE_PASSWORD" in
+    *find-generic-password*|*pbcopy*) echo "De sleutel is compleet. In TEYFEYLUKU_KEYSTORE_PASSWORD staat de Terminal-regel zelf, niet het wachtwoord."; return ;;
+  esac
+  if [[ "$(printf %s "$TEYFEYLUKU_KEYSTORE_PASSWORD" | tr -d '[:space:]')" =~ ^[0-9a-f]{48}$ ]]; then echo "De sleutel is compleet. Het wachtwoord heeft de goede vorm, maar er zit een spatie of een nieuwe regel bij."; return; fi
+  if [[ "$TEYFEYLUKU_KEYSTORE_PASSWORD" =~ [[:space:]] ]]; then echo "De sleutel is compleet. In TEYFEYLUKU_KEYSTORE_PASSWORD staat andere tekst, met spaties of regels erin."; return; fi
   echo "De sleutel is compleet. TEYFEYLUKU_KEYSTORE_PASSWORD is iets anders dan het wachtwoord uit de Sleutelhanger."
 }
 
