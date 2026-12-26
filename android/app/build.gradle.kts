@@ -5,6 +5,8 @@ plugins {
 }
 
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+val sleutelBestand = System.getenv("TEYFEYLUKU_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+val sleutelWachtwoord = System.getenv("TEYFEYLUKU_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.maluku.luku"
@@ -22,12 +24,15 @@ android {
         }
     }
 
+    // De installatiesleutel staat NIET in de code, maar in GitHub Secrets (zie testbank/sleutel.sh).
+    // Zonder sleutel komt er alleen een app zonder handtekening uit; die kan niemand installeren en die gaat niet online.
     signingConfigs {
-        create("luku") {
-            storeFile = rootProject.file("luku.keystore")
-            storePassword = "tefeyluku"
-            keyAlias = "luku"
-            keyPassword = "tefeyluku"
+        if (sleutelBestand != null && sleutelWachtwoord != null) create("luku") {
+            storeFile = file(sleutelBestand)
+            storeType = "PKCS12"
+            storePassword = sleutelWachtwoord
+            keyAlias = "teyfeyluku"
+            keyPassword = sleutelWachtwoord
         }
     }
 
@@ -36,10 +41,7 @@ android {
             // Code verkleinen en optimaliseren: maakt de app merkbaar sneller (vooral op de Chromecast)
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("luku")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("luku")
+            signingConfig = signingConfigs.findByName("luku")
         }
     }
 

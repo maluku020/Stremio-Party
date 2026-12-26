@@ -99,12 +99,17 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: App bouwen, proefvideo en nep-aanbieder
         run: |
+          # Een wegwerpsleutel: de echte sleutel is hier niet nodig en komt hier niet
+          eval "$(testbank/sleutel.sh proef)"
           for i in 1 2 3 4; do
             (cd android && gradle assembleRelease --no-daemon -q 2>&1 | tee /tmp/bouw.log; exit ${PIPESTATUS[0]}) && break
             grep -qE "Could not (resolve|GET|download)|Too Many Requests|timed out" /tmp/bouw.log || exit 1
             [ $i = 4 ] && exit 1; sleep $((i*40))
           done
           cp android/app/build/outputs/apk/release/app-release.apk /tmp/luku.apk
+          # De app met de wegwerpsleutel moet geweigerd worden, anders kijkt de sleutelcontrole niet goed
+          if testbank/sleutel.sh apk /tmp/luku.apk 2> /tmp/sleutel.txt; then echo "FOUT: een verkeerde sleutel werd goedgekeurd"; exit 1; fi
+          grep -q "niet met de goede sleutel" /tmp/sleutel.txt || { cat /tmp/sleutel.txt; exit 1; }
           # ffmpeg uit de Python-winkel (die van Ubuntu ligt er soms uit); lukt dat niet, dan alsnog van Ubuntu
           mkdir -p /tmp/ff && pip install -q --target /tmp/ff imageio-ffmpeg && sudo ln -sf "$(PYTHONPATH=/tmp/ff python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg || true
           command -v ffmpeg || { sudo timeout -k 10 600 apt-get update -q; sudo timeout -k 10 600 apt-get install -y -q ffmpeg > /dev/null; }

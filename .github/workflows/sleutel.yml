@@ -1,0 +1,22 @@
+name: Sleutelcontrole
+# Kijkt of de installatiesleutel in GitHub Secrets klopt. Bouwt niets en zet niets online.
+on:
+  workflow_call:
+  push:
+    branches: [controle]
+
+permissions:
+  contents: read
+
+jobs:
+  past-hij:
+    name: Past de sleutel?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controle
+        env:
+          TEYFEYLUKU_KEYSTORE_B64: ${{ secrets.TEYFEYLUKU_KEYSTORE_B64 }}
+          TEYFEYLUKU_KEYSTORE_PASSWORD: ${{ secrets.TEYFEYLUKU_KEYSTORE_PASSWORD }}
+        run: testbank/sleutel.sh controle

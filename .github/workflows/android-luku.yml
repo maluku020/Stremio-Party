@@ -16,8 +16,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Allereerst: past de sleutel uit de kluis (GitHub Secrets)? Zo niet, dan stopt alles.
+  sleutel:
+    uses: ./.github/workflows/sleutel.yml
+    permissions:
+      contents: read
+    secrets: inherit
+
   # Eerst de controle-robot. Is hij rood, dan wordt er niets gebouwd en blijft de vorige versie online.
   robot:
+    needs: sleutel
     uses: ./.github/workflows/robot.yml
 
   apk:
@@ -35,15 +43,31 @@ jobs:
         with:
           gradle-version: 8.14.3
 
+      - name: Sleutel klaarzetten
+        env:
+          TEYFEYLUKU_KEYSTORE_B64: ${{ secrets.TEYFEYLUKU_KEYSTORE_B64 }}
+          TEYFEYLUKU_KEYSTORE_PASSWORD: ${{ secrets.TEYFEYLUKU_KEYSTORE_PASSWORD }}
+        run: testbank/sleutel.sh klaarzetten "$RUNNER_TEMP/sleutel.keystore"
+
       - name: Bouw APK
         id: build
         working-directory: android
+        env:
+          TEYFEYLUKU_KEYSTORE_FILE: ${{ runner.temp }}/sleutel.keystore
+          TEYFEYLUKU_KEYSTORE_PASSWORD: ${{ secrets.TEYFEYLUKU_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
+      - name: Sleutel weer weghalen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sleutel.keystore"
+
       - name: Hernoem APK
         run: cp android/app/build/outputs/apk/release/app-release.apk TeyfeyLuku.apk
+
+      - name: Is de app echt met de nieuwe sleutel gemaakt?
+        run: testbank/sleutel.sh apk TeyfeyLuku.apk
 
       - name: Zet APK online (vaste downloadlink)
         uses: softprops/action-gh-release@v2
