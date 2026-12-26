@@ -15,14 +15,28 @@ ALIAS=teyfeyluku
 stop() { echo "SLEUTEL FOUT: $1" >&2; exit 1; }
 plat() { tr -d ':[:space:]' | tr 'A-F' 'a-f'; }
 
+# Zegt precies wat er mis is, zonder iets van de sleutel of het wachtwoord te laten zien
+uitleg() {
+  local kop echt hoort
+  if [ "$TEYFEYLUKU_KEYSTORE_PASSWORD" = "$TEYFEYLUKU_KEYSTORE_B64" ]; then echo "In allebei de vakken staat hetzelfde."; return; fi
+  kop=$(head -c 2 "$1" | od -An -tx1 | tr -d ' \n'); echt=$(wc -c < "$1" | tr -d ' ')
+  if [ "$kop" != 3082 ]; then echo "In TEYFEYLUKU_KEYSTORE_B64 zit geen sleutelbestand."; return; fi
+  hoort=$(( 16#$(head -c 4 "$1" | tail -c 2 | od -An -tx1 | tr -d ' \n') + 4 ))
+  if [ "$echt" != "$hoort" ]; then echo "TEYFEYLUKU_KEYSTORE_B64 is niet compleet."; return; fi
+  if [[ "$TEYFEYLUKU_KEYSTORE_PASSWORD" =~ ^[0-9a-f]{48}$ ]]; then echo "De sleutel is compleet en het wachtwoord heeft de goede vorm, maar ze horen niet bij elkaar."; return; fi
+  if [[ "$TEYFEYLUKU_KEYSTORE_PASSWORD" =~ [[:space:]] ]]; then echo "De sleutel is compleet. In TEYFEYLUKU_KEYSTORE_PASSWORD zit een spatie of een nieuwe regel."; return; fi
+  echo "De sleutel is compleet. TEYFEYLUKU_KEYSTORE_PASSWORD is iets anders dan het wachtwoord uit de Sleutelhanger."
+}
+
 klaarzetten() {
-  local uit=$1 gezien
+  local uit=$1 gezien waarom
+  command -v keytool >/dev/null || stop "Het programma keytool is er niet."
   [ -n "${TEYFEYLUKU_KEYSTORE_B64:-}" ] || stop "TEYFEYLUKU_KEYSTORE_B64 is leeg of bestaat niet in GitHub Secrets."
   [ -n "${TEYFEYLUKU_KEYSTORE_PASSWORD:-}" ] || stop "TEYFEYLUKU_KEYSTORE_PASSWORD is leeg of bestaat niet in GitHub Secrets."
   printf %s "$TEYFEYLUKU_KEYSTORE_B64" | base64 -d > "$uit" 2>/dev/null || { rm -f "$uit"; stop "De sleutel is niet goed geplakt."; }
   gezien=$(keytool -J-Duser.language=en -list -v -keystore "$uit" -storetype PKCS12 -alias "$ALIAS" \
     -storepass:env TEYFEYLUKU_KEYSTORE_PASSWORD 2>/dev/null | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -1 | plat) || true
-  [ -n "$gezien" ] || { rm -f "$uit"; stop "De sleutel gaat niet open. Sleutel en wachtwoord passen niet bij elkaar, of een van de twee is half geplakt."; }
+  [ -n "$gezien" ] || { waarom=$(uitleg "$uit"); rm -f "$uit"; stop "De sleutel gaat niet open. $waarom"; }
   [ "$gezien" = "$AFDRUK" ] || { rm -f "$uit"; stop "Dit is een andere sleutel dan we hebben afgesproken."; }
   echo "Sleutel en wachtwoord passen, en het is de goede sleutel."
 }
